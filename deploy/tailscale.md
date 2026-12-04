@@ -2,7 +2,7 @@
 
 The bridge binds only to loopback:
 
-- MCP: `127.0.0.1:8765` (`/mcp`, plus unauthenticated `/healthz`)
+- MCP: `127.0.0.1:8765` (`/mcp`, plus unauthenticated `/healthz` and `/readyz`)
 - Files: `127.0.0.1:8766` (`/files`, only when `BRIDGE_FILES_TOKEN` is set)
 
 Do not change the bind address, add port forwarding, or enable Tailscale Funnel.
@@ -36,6 +36,7 @@ laptop name and port.
 ```bash
 tailscale serve status
 curl -fsS https://<laptop>.<tailnet>.ts.net/healthz
+curl -fsS https://<laptop>.<tailnet>.ts.net/readyz
 curl -i -H "Authorization: Bearer $BRIDGE_FILES_TOKEN" \
   https://<laptop>.<tailnet>.ts.net:8443/files/outbox
 ```
@@ -46,9 +47,10 @@ the file token must be rejected by MCP.
 
 ## Tradeoffs
 
-- The MCP endpoint and `/healthz` share port 443. `/healthz` is intentionally
-  unauthenticated and only reports `ok`; it must not be used as an
-  authorization signal.
+- The MCP endpoint, `/healthz`, and `/readyz` share port 443. Both endpoints
+  are intentionally unauthenticated and must not be used as authorization
+  signals. `/healthz` only reports gateway liveness; `/readyz` checks the
+  process, exec, and file-service backends and returns 503 when not ready.
 - The file service uses a separate HTTPS port so the MCP path is not rewritten
   by Tailscale Serve. If you experiment with path-based routing, verify that the
   full `/mcp` and `/files` paths reach the bridge before relying on it.

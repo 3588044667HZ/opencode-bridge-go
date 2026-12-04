@@ -501,6 +501,9 @@ func normalizeConfig(cfg Config, secrets Secrets) (Config, *BridgeError) {
 	if cfg.Outputs.MaxConcurrency < 1 || cfg.Outputs.MaxConcurrency > 64 {
 		return Config{}, newBridgeError(CodeInvalidConfig, "config.outputs.maxConcurrency must be between 1 and 64")
 	}
+	if cfg.Watchdog.IntervalSeconds < 0 || cfg.Watchdog.IntervalSeconds > 3600 {
+		return Config{}, newBridgeError(CodeInvalidConfig, "config.watchdog.intervalSeconds must be between 0 and 3600")
+	}
 	if cfg.Files.MaxFileBytes <= 0 {
 		return Config{}, newBridgeError(CodeInvalidConfig, "config.files.maxFileBytes must be positive")
 	}

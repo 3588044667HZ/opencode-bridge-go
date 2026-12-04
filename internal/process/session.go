@@ -393,6 +393,12 @@ func (m *Manager) Terminate(pid int) error {
 	return nil
 }
 
+func (m *Manager) Closed() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.closed
+}
+
 func (m *Manager) Close() error {
 	m.mu.Lock()
 	m.closed = true

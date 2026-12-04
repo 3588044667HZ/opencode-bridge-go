@@ -54,6 +54,7 @@ func main() {
 				QuotaBytes:     cfg.OutputQuotaBytes,
 				MaxConcurrency: cfg.ExecMaxConcurrency,
 			},
+			Watchdog:   bridge.WatchdogConfig{IntervalSeconds: cfg.WatchdogInterval},
 			Screenshot: bridge.ScreenshotConfig{Backend: cfg.ScreenshotBackend},
 			Shell:      bridge.ShellConfig{Default: strings.TrimSpace(os.Getenv("BRIDGE_SHELL"))},
 		},
@@ -66,15 +67,36 @@ func main() {
 	})
 	ctx, stop := signal.NotifyContext(context.Background(), shutdownSignals()...)
 	defer stop()
+	fatal := make(chan string, 1)
+	instance.On(bridge.EventError, func(payload any) {
+		event, ok := payload.(*bridge.ErrorEvent)
+		if !ok || event.Code != bridge.CodeMemberFailed {
+			return
+		}
+		select {
+		case fatal <- event.Message:
+		default:
+		}
+	})
 	if err := instance.Start(ctx); err != nil {
 		log.Fatalf("%v", err)
 	}
 	logStartup(instance)
-	<-ctx.Done()
+	exitCode := 0
+	select {
+	case <-ctx.Done():
+	case message := <-fatal:
+		log.Printf("fatal bridge error: %s", message)
+		exitCode = 1
+	}
+	stop()
 	stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := instance.Stop(stopCtx); err != nil {
 		log.Printf("stop failed: %v", err)
+	}
+	if exitCode != 0 {
+		os.Exit(exitCode)
 	}
 }
 

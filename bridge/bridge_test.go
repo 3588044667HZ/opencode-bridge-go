@@ -570,6 +570,27 @@ func TestBridgeLifecycle(t *testing.T) {
 	if info.Shell.Default == "" || info.Shell.PathStyle == "" {
 		t.Fatalf("unexpected shell: %#v", info.Shell)
 	}
+	readyURL := fmt.Sprintf("http://%s:%d/readyz", addresses.MCP.Host, addresses.MCP.Port)
+	readyStatus, _, readyBody := httpRequest(t, http.MethodGet, readyURL, "", nil, nil)
+	if readyStatus != http.StatusOK {
+		t.Fatalf("unexpected ready status: %d %s", readyStatus, readyBody)
+	}
+	var readiness struct {
+		Status             string `json:"status"`
+		FileServiceEnabled bool   `json:"fileServiceEnabled"`
+		Checks             struct {
+			MCP         bool `json:"mcp"`
+			Process     bool `json:"process"`
+			Exec        bool `json:"exec"`
+			FileService bool `json:"fileService"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal(readyBody, &readiness); err != nil {
+		t.Fatal(err)
+	}
+	if readiness.Status != "ready" || !readiness.FileServiceEnabled || !readiness.Checks.MCP || !readiness.Checks.Process || !readiness.Checks.Exec || !readiness.Checks.FileService {
+		t.Fatalf("unexpected readiness: %#v", readiness)
+	}
 
 	t.Run("files", func(t *testing.T) {
 		write := jsonObject(t, callText(t, session, "write_file", map[string]any{
@@ -907,6 +928,10 @@ func TestBridgeFilesDisabled(t *testing.T) {
 	if health.Files.Enabled || health.Files.OK != nil || health.Files.URL != nil {
 		t.Fatalf("unexpected files health: %#v", health.Files)
 	}
+	readyStatus, _, readyBody := httpRequest(t, http.MethodGet, fmt.Sprintf("http://%s:%d/readyz", addresses.MCP.Host, addresses.MCP.Port), "", nil, nil)
+	if readyStatus != http.StatusOK || !strings.Contains(string(readyBody), `"fileServiceEnabled":false`) || !strings.Contains(string(readyBody), `"fileService":true`) {
+		t.Fatalf("unexpected disabled-files readiness: %d %s", readyStatus, readyBody)
+	}
 	session := connectMCP(t, instance, secrets.MCPToken)
 	info := getSystemInfo(t, session)
 	if info.FileService.Enabled || info.FileService.BaseURL != nil {
@@ -950,6 +975,7 @@ func TestBridgeValidation(t *testing.T) {
 		{"outputs retention", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Outputs.RetentionHours = 9000 }},
 		{"outputs quota", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Outputs.QuotaBytes = -1 }},
 		{"outputs concurrency", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Outputs.MaxConcurrency = 65 }},
+		{"watchdog interval", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Watchdog.IntervalSeconds = 3601 }},
 		{"screenshot", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Screenshot.Backend = "magic" }},
 		{"shell", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Shell.Default = "definitely-not-a-shell" }},
 		{"mcp token", bridge.CodeInvalidSecret, func(_ *bridge.Config, secrets *bridge.Secrets) { secrets.MCPToken = "" }},

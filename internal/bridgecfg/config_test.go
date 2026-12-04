@@ -39,7 +39,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.OutputDir != filepath.Join(root, "data", "outputs") {
 		t.Fatalf("unexpected output dir: %s", cfg.OutputDir)
 	}
-	if cfg.OutputRetention != DefaultOutputRetention || cfg.OutputQuotaBytes != DefaultOutputQuota || cfg.ExecMaxConcurrency != DefaultExecConcurrency {
+	if cfg.OutputRetention != DefaultOutputRetention || cfg.OutputQuotaBytes != DefaultOutputQuota || cfg.ExecMaxConcurrency != DefaultExecConcurrency || cfg.WatchdogInterval != DefaultWatchdog {
 		t.Fatalf("unexpected exec defaults: %#v", cfg)
 	}
 	if cfg.StagingInbox() != filepath.Join(root, "data", "staging", "inbox") {
@@ -94,6 +94,7 @@ func TestLoadErrors(t *testing.T) {
 		{"invalid output retention", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_OUTPUT_RETENTION_HOURS": "0"}, "BRIDGE_OUTPUT_RETENTION_HOURS"},
 		{"invalid output quota", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_OUTPUT_QUOTA_BYTES": "0"}, "BRIDGE_OUTPUT_QUOTA_BYTES"},
 		{"invalid concurrency", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_EXEC_MAX_CONCURRENCY": "65"}, "BRIDGE_EXEC_MAX_CONCURRENCY"},
+		{"invalid watchdog", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_WATCHDOG_INTERVAL_SECONDS": "3601"}, "BRIDGE_WATCHDOG_INTERVAL_SECONDS"},
 		{"equal tokens", map[string]string{"LAPTOP_MCP_TOKEN": "same", "BRIDGE_FILES_TOKEN": "same"}, "BRIDGE_FILES_TOKEN"},
 	}
 	for _, tc := range cases {

@@ -25,6 +25,7 @@ type outputStore struct {
 	quota     int64
 	retention time.Duration
 	mu        sync.Mutex
+	usage     int64
 }
 
 func newOutputStore(dir string, quota int64, retention time.Duration) (*outputStore, error) {
@@ -45,7 +46,13 @@ func newOutputStore(dir string, quota int64, retention time.Duration) (*outputSt
 	if retention <= 0 {
 		retention = DefaultRetention
 	}
-	return &outputStore{dir: abs, quota: quota, retention: retention}, nil
+	store := &outputStore{dir: abs, quota: quota, retention: retention}
+	if usage, err := store.usageLocked(); err != nil {
+		return nil, err
+	} else {
+		store.usage = usage
+	}
+	return store, nil
 }
 
 func (s *outputStore) Create() (*outputFile, error) {
@@ -54,11 +61,7 @@ func (s *outputStore) Create() (*outputFile, error) {
 	if _, err := s.cleanupLocked(time.Now()); err != nil {
 		return nil, err
 	}
-	usage, err := s.usageLocked()
-	if err != nil {
-		return nil, err
-	}
-	if usage >= s.quota {
+	if s.usage >= s.quota {
 		return nil, NewRetryableError("output_quota_exceeded", "output quota of %d bytes is exhausted", s.quota)
 	}
 	id, err := newOutputID()
@@ -71,6 +74,37 @@ func (s *outputStore) Create() (*outputFile, error) {
 		return nil, NewError("output_unavailable", "cannot create output file: %v", err)
 	}
 	return &outputFile{ID: id, Path: path, File: file}, nil
+}
+
+func (s *outputStore) Reserve(delta int64) error {
+	if delta <= 0 {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.usage+delta > s.quota {
+		return NewRetryableError("output_quota_exceeded", "output quota of %d bytes would be exceeded", s.quota)
+	}
+	s.usage += delta
+	return nil
+}
+
+func (s *outputStore) Release(delta int64) {
+	if delta <= 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.usage -= delta
+	if s.usage < 0 {
+		s.usage = 0
+	}
+}
+
+func (s *outputStore) Usage() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.usage
 }
 
 func (s *outputStore) Open(id string) (*os.File, int64, error) {
@@ -99,10 +133,25 @@ func (s *outputStore) Remove(entry *outputFile) {
 	if entry == nil {
 		return
 	}
+	var size int64
 	if entry.File != nil {
+		if info, err := entry.File.Stat(); err == nil {
+			size = info.Size()
+		}
 		_ = entry.File.Close()
 	}
+	if size == 0 {
+		if info, err := os.Stat(entry.Path); err == nil {
+			size = info.Size()
+		}
+	}
+	s.mu.Lock()
 	_ = os.Remove(entry.Path)
+	s.usage -= size
+	if s.usage < 0 {
+		s.usage = 0
+	}
+	s.mu.Unlock()
 }
 
 func (s *outputStore) Cleanup(now time.Time) (CleanupStats, error) {
@@ -138,6 +187,10 @@ func (s *outputStore) cleanupLocked(now time.Time) (CleanupStats, error) {
 		if err := os.Remove(filepath.Join(s.dir, name)); err == nil {
 			stats.Files++
 			stats.Bytes += info.Size()
+			s.usage -= info.Size()
+			if s.usage < 0 {
+				s.usage = 0
+			}
 		}
 	}
 	return stats, nil

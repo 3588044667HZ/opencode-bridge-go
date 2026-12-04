@@ -203,8 +203,21 @@ JSON 文本 + `structuredContent`：
 - 文件：`<outputId>.log`，创建权限 `0600`，完整原始字节。
 - 保留期：`BRIDGE_OUTPUT_RETENTION_HOURS`，默认 24 小时。
 - 配额：`BRIDGE_OUTPUT_QUOTA_BYTES`，默认 1 GiB；启动时和每小时 best-effort 清理过期文件。
+- 配额是运行中硬上限：写入前按增量预留；超出时终止进程、删除本次部分输出并返回 `output_quota_exceeded`。
 - 新建输出前先清理过期文件；清理后仍超配额返回 `output_quota_exceeded`。
 - 输出目录不暴露给 HTTP 文件服务；`read_output` 只能按 ID 读取。
+
+## 6.1 健康检查与 watchdog
+
+- `/healthz` 保持 v1 语义：只表示网关进程存活，返回 `ok`。
+- 新增 `GET /readyz`（无鉴权，回环）：检查 MCP listener、进程管理器、exec 服务，以及启用时的文件服务。
+- 就绪返回 200：
+  ```json
+  {"status":"ready","state":"running","fileServiceEnabled":true,"checks":{"mcp":true,"process":true,"exec":true,"fileService":true},"ready":true}
+  ```
+- 未就绪返回 503，`status="not_ready"`，`checks` 标出失败项。
+- watchdog 每 `BRIDGE_WATCHDOG_INTERVAL_SECONDS`（默认 30，0 禁用）检查一次；bridge 运行中检查失败时记录错误、触发 fatal 错误事件并停止 bridge，由 systemd/任务计划等服务管理器重启。
+- 正常停止流程先取消 watchdog，避免把关闭中的资源误判为故障。
 
 ## 7. 并发
 
@@ -229,8 +242,9 @@ JSON 文本 + `structuredContent`：
 | --- | --- | --- |
 | `BRIDGE_OUTPUT_DIR` | `<data>/outputs` | 相对路径相对项目根 |
 | `BRIDGE_OUTPUT_RETENTION_HOURS` | `24` | 整数 1..8760 |
-| `BRIDGE_OUTPUT_QUOTA_BYTES` | `1073741824` | 正整数 |
+| `BRIDGE_OUTPUT_QUOTA_BYTES` | `1073741824` | 正整数；运行中硬上限 |
 | `BRIDGE_EXEC_MAX_CONCURRENCY` | `8` | 整数 1..64 |
+| `BRIDGE_WATCHDOG_INTERVAL_SECONDS` | `30` | 整数 0..3600；0 禁用 |
 
 `get_system_info.paths` 追加 `outputs` 字段（加法变化）。
 
@@ -248,12 +262,13 @@ JSON 文本 + `structuredContent`：
 - 环境：bridged shell 读不到 token；请求 env 覆盖生效。
 - stdin 往返；超过 1 MiB / 含 NUL 拒绝。
 - 并发：上限返回 `concurrency_limit`，输出不串。
-- 配额/清理：过期输出被删除；超配额拒绝新 exec。
+- 配额/清理：过期输出被删除；运行中超配额终止命令并返回 `output_quota_exceeded`。
+- 就绪：`/readyz` 在正常状态返回 200，禁用文件服务时 `fileServiceEnabled=false` 但就绪。
+- watchdog：失败时触发 fatal 事件并停止 bridge（测试可注入短间隔）。
 - 工具面：v2 快照 17 个工具精确匹配；v1 快照仍通过其子集测试。
 
 ## 11. 后续（v2.1+）
 
-- `/readyz` 与 watchdog、崩溃恢复。
-- 输出配额强制限流、更多保留策略。
+- 更多保留策略与按客户端配额。
 - PTY/session 增强、stdio 模式。
 - 按需增加 stdout/stderr 分离字段。

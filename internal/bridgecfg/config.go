@@ -16,6 +16,7 @@ const (
 	DefaultOutputRetention = 24
 	DefaultOutputQuota     = int64(1024 * 1024 * 1024)
 	DefaultExecConcurrency = 8
+	DefaultWatchdog        = 30
 	FilesHost              = "127.0.0.1"
 	FilesPath              = "/files"
 )
@@ -33,6 +34,7 @@ type Config struct {
 	OutputRetention    int
 	OutputQuotaBytes   int64
 	ExecMaxConcurrency int
+	WatchdogInterval   int
 	ScreenshotBackend  string
 }
 
@@ -97,6 +99,10 @@ func Load(getenv func(string) string, root string) (Config, Secrets, error) {
 	if err != nil {
 		return Config{}, Secrets{}, err
 	}
+	watchdogInterval, err := parseRangeInt("BRIDGE_WATCHDOG_INTERVAL_SECONDS", getenv("BRIDGE_WATCHDOG_INTERVAL_SECONDS"), DefaultWatchdog, 0, 3600)
+	if err != nil {
+		return Config{}, Secrets{}, err
+	}
 	screenshotBackend, err := parseScreenshotBackend(getenv("BRIDGE_SCREENSHOT_BACKEND"))
 	if err != nil {
 		return Config{}, Secrets{}, err
@@ -119,6 +125,7 @@ func Load(getenv func(string) string, root string) (Config, Secrets, error) {
 		OutputRetention:    outputRetention,
 		OutputQuotaBytes:   outputQuota,
 		ExecMaxConcurrency: execConcurrency,
+		WatchdogInterval:   watchdogInterval,
 		ScreenshotBackend:  screenshotBackend,
 	}
 	return cfg, Secrets{MCPToken: mcpToken, FilesToken: filesToken}, nil

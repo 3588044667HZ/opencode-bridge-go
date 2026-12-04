@@ -78,6 +78,10 @@ type OutputsConfig struct {
 	MaxConcurrency int    `json:"maxConcurrency"`
 }
 
+type WatchdogConfig struct {
+	IntervalSeconds int `json:"intervalSeconds"`
+}
+
 type ScreenshotConfig struct {
 	Backend string `json:"backend"`
 }
@@ -94,6 +98,7 @@ type Config struct {
 	MCP        MCPConfig        `json:"mcp"`
 	Files      FilesConfig      `json:"files"`
 	Outputs    OutputsConfig    `json:"outputs"`
+	Watchdog   WatchdogConfig   `json:"watchdog"`
 	Screenshot ScreenshotConfig `json:"screenshot"`
 	Shell      ShellConfig      `json:"shell"`
 }

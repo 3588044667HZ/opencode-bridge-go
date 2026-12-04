@@ -104,14 +104,34 @@ Copy `.env.example` to `.env` and set `LAPTOP_MCP_TOKEN`. Uncomment
 | `BRIDGE_OUTPUT_RETENTION_HOURS` | `24` | Output retention, 1..8760 hours |
 | `BRIDGE_OUTPUT_QUOTA_BYTES` | `1073741824` | Output directory quota |
 | `BRIDGE_EXEC_MAX_CONCURRENCY` | `8` | Concurrent `exec` limit, 1..64 |
+| `BRIDGE_WATCHDOG_INTERVAL_SECONDS` | `30` | Readiness watchdog interval; `0` disables, max 3600 |
 
 Endpoints:
 
 - MCP: `http://127.0.0.1:8765/mcp`
 - Files: `http://127.0.0.1:8766/files` (only when `BRIDGE_FILES_TOKEN` is set)
+- Health: `http://127.0.0.1:8765/healthz` (gateway only)
+- Readiness: `http://127.0.0.1:8765/readyz` (checks process/exec/file service; `200` ready, `503` not ready)
 
-Screenshots are saved under `<data>/screenshots` with 7-day retention and are inlined up to 4 MiB. Clipboard and screenshot tools depend on the host session; use `get_system_info` to inspect the detected backends before calling them.\n\n## Exec (v2)\n\n`exec` runs one command and returns `exitCode`, `signal`, `terminationReason`, `timedOut`, `cancelled`, merged output, and an `outputId` for the complete log. Non-zero exits are normal results, not tool errors.\n\n```json\n{"command": "make test", "workdir": "project", "timeout_ms": 600000}\n```\n\n- `timeout_ms` is a hard timeout (default 120000, max 3600000). Timeout, MCP cancellation, disconnect, and bridge shutdown kill the process tree.\n- `workdir` defaults to `BRIDGE_WORKSPACE`; relative paths resolve against it and must already exist.\n- `env` overrides are merged into a token-cleaned environment; protected token names are rejected. `stdin` is UTF-8 and limited to 1 MiB.\n- Full output is written to `<data>/outputs/<outputId>.log` and expires after 24 hours by default. Inline output is capped at 51200 bytes/2000 lines.
-- `exec` is not a background launcher: it reaps the process tree when the call ends. Use the v1 `start_process` session tools for long-lived background work.\n- Use `read_output` with `outputId` (`offsetBytes`, `maxBytes`) to page through the full log. Binary pages use base64.\n- PowerShell/cmd output is forced to UTF-8; POSIX shells keep their native UTF-8 output.
+Screenshots are saved under `<data>/screenshots` with 7-day retention and are inlined up to 4 MiB. Clipboard and screenshot tools depend on the host session; use `get_system_info` to inspect the detected backends before calling them.
+
+## Exec (v2)
+
+`exec` runs one command and returns `exitCode`, `signal`, `terminationReason`, `timedOut`, `cancelled`, merged output, and an `outputId` for the complete log. Non-zero exits are normal results, not tool errors.
+
+```json
+{"command": "make test", "workdir": "project", "timeout_ms": 600000}
+```
+
+- `timeout_ms` is a hard timeout (default 120000, max 3600000). Timeout, MCP cancellation, disconnect, and bridge shutdown kill the process tree.
+- `workdir` defaults to `BRIDGE_WORKSPACE`; relative paths resolve against it and must already exist.
+- `env` overrides are merged into a token-cleaned environment; protected token names are rejected. `stdin` is UTF-8 and limited to 1 MiB.
+- Full output is written to `<data>/outputs/<outputId>.log` and expires after 24 hours by default. Inline output is capped at 51200 bytes/2000 lines.
+- Output quota is enforced while the command runs; exceeding `BRIDGE_OUTPUT_QUOTA_BYTES` terminates the process and returns `output_quota_exceeded`.
+- `exec` is not a background launcher: it reaps the process tree when the call ends. Use the v1 `start_process` session tools for long-lived background work.
+- Use `read_output` with `outputId` (`offsetBytes`, `maxBytes`) to page through the full log. Binary pages use base64.
+- PowerShell/cmd output is forced to UTF-8; POSIX shells keep their native UTF-8 output.
+- The watchdog checks readiness every `BRIDGE_WATCHDOG_INTERVAL_SECONDS`; a failed check emits a fatal error, stops the bridge, and lets the service manager restart it.
 
 The default workspace moved from `<cwd>/workspace` to `<cwd>/data/workspace`; set `BRIDGE_WORKSPACE` explicitly to keep another location. Both services bind loopback only and tokens never appear in logs.
 

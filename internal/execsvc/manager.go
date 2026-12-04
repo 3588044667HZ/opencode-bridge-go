@@ -194,7 +194,13 @@ func (s *Service) Start(ctx context.Context, opts StartOptions) (*Result, error)
 	}
 	_ = stdoutWrite.Close()
 	_ = stderrWrite.Close()
-	writer := &lockedWriter{file: output.File}
+	limitCh := make(chan struct{}, 1)
+	writer := newQuotaWriter(output.File, s.outputs, func() {
+		select {
+		case limitCh <- struct{}{}:
+		default:
+		}
+	})
 	var copyWG sync.WaitGroup
 	var copyErr error
 	var copyMu sync.Mutex
@@ -229,8 +235,13 @@ func (s *Service) Start(ctx context.Context, opts StartOptions) (*Result, error)
 	var waitErr error
 	timedOut := false
 	cancelled := false
+	quotaExceeded := false
 	select {
 	case waitErr = <-waitCh:
+	case <-limitCh:
+		quotaExceeded = true
+		tree.terminate(KillGrace)
+		waitErr = <-waitCh
 	case <-runCtx.Done():
 		select {
 		case waitErr = <-waitCh:
@@ -249,6 +260,14 @@ func (s *Service) Start(ctx context.Context, opts StartOptions) (*Result, error)
 		_ = stdinPipe.Close()
 	}
 	copyWG.Wait()
+	if limitErr := writer.LimitError(); limitErr != nil {
+		cleanupFailure()
+		return nil, limitErr
+	}
+	if quotaExceeded {
+		cleanupFailure()
+		return nil, NewRetryableError("output_quota_exceeded", "exec output exceeded the configured quota")
+	}
 	copyMu.Lock()
 	errCopy := copyErr
 	copyMu.Unlock()
@@ -370,6 +389,12 @@ func (s *Service) Read(opts ReadOptions) (*ReadResult, error) {
 
 func (s *Service) Cleanup(now time.Time) (CleanupStats, error) {
 	return s.outputs.Cleanup(now)
+}
+
+func (s *Service) Closed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
 }
 
 func (s *Service) Close(ctx context.Context) error {

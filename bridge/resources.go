@@ -29,20 +29,22 @@ import (
 )
 
 type resources struct {
-	manager     *process.Manager
-	exec        *execsvc.Service
-	fileService *files.Service
-	fileServer  *fileserver.Server
-	mcpListener net.Listener
-	httpServer  *http.Server
-	clipboard   *clipboard.Service
-	screenshot  *screenshot.Service
-	system      *sysinfo.System
-	shell       ShellSummary
-	cleanupStop context.CancelFunc
-	cleanupDone chan struct{}
-	failedMu    sync.Mutex
-	fileFailed  bool
+	manager      *process.Manager
+	exec         *execsvc.Service
+	fileService  *files.Service
+	fileServer   *fileserver.Server
+	mcpListener  net.Listener
+	httpServer   *http.Server
+	clipboard    *clipboard.Service
+	screenshot   *screenshot.Service
+	system       *sysinfo.System
+	shell        ShellSummary
+	cleanupStop  context.CancelFunc
+	cleanupDone  chan struct{}
+	watchdogStop context.CancelFunc
+	watchdogDone chan struct{}
+	failedMu     sync.Mutex
+	fileFailed   bool
 }
 
 func (r *resources) markFileServerFailed() {
@@ -202,6 +204,9 @@ func (b *Bridge) startResources(ctx context.Context, cfg Config, secrets Secrets
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("ok"))
 	})
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		b.handleReadyz(w, res)
+	})
 	httpServer := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -214,6 +219,11 @@ func (b *Bridge) startResources(ctx context.Context, cfg Config, secrets Secrets
 	res.cleanupDone = make(chan struct{})
 	go b.runCleanup(cleanupCtx, res)
 
+	watchdogCtx, watchdogCancel := context.WithCancel(context.Background())
+	res.watchdogStop = watchdogCancel
+	res.watchdogDone = make(chan struct{})
+	go b.runWatchdog(watchdogCtx, res)
+
 	addresses := &Addresses{MCP: mcpAddress, Files: filesAddress}
 	return res, addresses, &mcpURL, filesURL, nil
 }
@@ -225,9 +235,18 @@ func (b *Bridge) stopResources(res *resources, ctx context.Context) error {
 	if res.cleanupStop != nil {
 		res.cleanupStop()
 	}
+	if res.watchdogStop != nil {
+		res.watchdogStop()
+	}
 	if res.cleanupDone != nil {
 		select {
 		case <-res.cleanupDone:
+		case <-ctx.Done():
+		}
+	}
+	if res.watchdogDone != nil {
+		select {
+		case <-res.watchdogDone:
 		case <-ctx.Done():
 		}
 	}

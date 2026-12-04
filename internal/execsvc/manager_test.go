@@ -7,8 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -315,7 +317,7 @@ func TestExecConcurrencyLimit(t *testing.T) {
 }
 
 func TestExecQuotaAndCleanup(t *testing.T) {
-	service := testService(t, func(cfg *Config) { cfg.QuotaBytes = 1 })
+	service := testService(t, func(cfg *Config) { cfg.QuotaBytes = 10 })
 	first, err := service.Start(context.Background(), StartOptions{Command: "echo hello", Timeout: 10 * time.Second})
 	if err != nil {
 		t.Fatal(err)
@@ -346,6 +348,24 @@ func TestExecQuotaAndCleanup(t *testing.T) {
 	}
 }
 
+func TestExecHardQuotaDuringRun(t *testing.T) {
+	service := testService(t, func(cfg *Config) { cfg.QuotaBytes = 5000 })
+	_, err := service.Start(context.Background(), StartOptions{
+		Command: largeCommand(200000),
+		Timeout: 15 * time.Second,
+	})
+	requireExecCode(t, err, "output_quota_exceeded")
+	if usage := service.outputs.Usage(); usage != 0 {
+		t.Fatalf("expected usage to be released, got %d", usage)
+	}
+	entries, readErr := os.ReadDir(service.cfg.OutputDir)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("quota-failed output was not removed: %v", entries)
+	}
+}
 func TestExecEnvAndStdin(t *testing.T) {
 	service := testService(t, func(cfg *Config) {
 		cfg.Env = append(cfg.Env, "LAPTOP_MCP_TOKEN=secret-token", "BRIDGE_FILES_TOKEN=secret-files-token")
@@ -390,6 +410,151 @@ func TestExecEnvAndStdin(t *testing.T) {
 	}
 }
 
+func TestExecCancelKillsTree(t *testing.T) {
+	service := testService(t, nil)
+	pidFile := filepath.Join(service.cfg.Workspace, "cancel-child.pid")
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(2 * time.Second)
+		cancel()
+	}()
+	result, err := service.Start(ctx, StartOptions{
+		Command: treeCommand(pidFile),
+		Timeout: 30 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Cancelled || result.TerminationReason != "cancel" {
+		t.Fatalf("expected cancellation: %#v", result)
+	}
+	data, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("child pid file missing: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for processAlive(pid) && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if processAlive(pid) {
+		t.Fatalf("child process %d survived cancellation", pid)
+	}
+}
+
+func TestExecExplicitShellEncoding(t *testing.T) {
+	service := testService(t, nil)
+	aliases := make([]string, 0, len(service.shells.Available))
+	for alias := range service.shells.Available {
+		aliases = append(aliases, alias)
+	}
+	sort.Strings(aliases)
+	if len(aliases) == 0 {
+		t.Fatal("no shells available")
+	}
+	for _, alias := range aliases {
+		t.Run(alias, func(t *testing.T) {
+			command := "printf '%s\\n' '中文'"
+			switch alias {
+			case "powershell", "pwsh":
+				command = "Write-Output 中文"
+			case "cmd":
+				command = "echo 中文"
+			}
+			result, err := service.Start(context.Background(), StartOptions{
+				Command:    command,
+				ShellAlias: alias,
+				Timeout:    15 * time.Second,
+			})
+			if err != nil {
+				t.Fatalf("%s failed: %v", alias, err)
+			}
+			if result.Binary || result.Encoding != "utf-8" || !strings.Contains(result.Output, "中文") {
+				t.Fatalf("%s output encoding mismatch: %#v", alias, result)
+			}
+		})
+	}
+}
+
+func TestExecConcurrentOutputs(t *testing.T) {
+	service := testService(t, nil)
+	const workers = 4
+	outputs := make([]string, workers)
+	errs := make([]error, workers)
+	var wg sync.WaitGroup
+	for index := 0; index < workers; index++ {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			result, err := service.Start(context.Background(), StartOptions{
+				Command: fmt.Sprintf("echo job-%d", index),
+				Timeout: 15 * time.Second,
+			})
+			if err != nil {
+				errs[index] = err
+				return
+			}
+			outputs[index] = result.Output
+		}(index)
+	}
+	wg.Wait()
+	for index := 0; index < workers; index++ {
+		if errs[index] != nil {
+			t.Fatalf("worker %d failed: %v", index, errs[index])
+		}
+		if !strings.Contains(outputs[index], fmt.Sprintf("job-%d", index)) {
+			t.Fatalf("worker %d output mismatch: %q", index, outputs[index])
+		}
+		for other := 0; other < workers; other++ {
+			if other != index && strings.Contains(outputs[index], fmt.Sprintf("job-%d", other)) {
+				t.Fatalf("worker %d output contains worker %d: %q", index, other, outputs[index])
+			}
+		}
+	}
+}
+
+func TestResolveWorkdirValidation(t *testing.T) {
+	base := t.TempDir()
+	if resolved, err := resolveWorkdir(base, ""); err != nil || resolved != base {
+		t.Fatalf("empty workdir: %q %v", resolved, err)
+	}
+	sub := filepath.Join(base, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if resolved, err := resolveWorkdir(base, "sub"); err != nil || resolved != sub {
+		t.Fatalf("relative workdir: %q %v", resolved, err)
+	}
+	if _, err := resolveWorkdir(base, "missing"); err == nil {
+		t.Fatal("expected missing workdir error")
+	} else {
+		requireExecCode(t, err, "workdir_not_found")
+	}
+	file := filepath.Join(base, "file.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolveWorkdir(base, "file.txt"); err == nil {
+		t.Fatal("expected not-a-directory error")
+	} else {
+		requireExecCode(t, err, "workdir_not_directory")
+	}
+	if _, err := resolveWorkdir(base, "bad\x00path"); err == nil {
+		t.Fatal("expected NUL error")
+	} else {
+		requireExecCode(t, err, "invalid_arguments")
+	}
+	if runtime.GOOS == "windows" {
+		if _, err := resolveWorkdir(base, "C:foo"); err == nil {
+			t.Fatal("expected drive-relative error")
+		} else {
+			requireExecCode(t, err, "invalid_arguments")
+		}
+	}
+}
 func TestExecValidation(t *testing.T) {
 	service := testService(t, nil)
 	cases := []struct {
