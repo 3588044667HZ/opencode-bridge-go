@@ -2,7 +2,7 @@
 
 Go backend for the OpenCode laptop bridge.
 
-- Behavior contract: `specs/bridge-behavior-freeze-v1.md`
+- Behavior contract: `specs/bridge-behavior-freeze-v1.md` (v1 tools) and `specs/bridge-v2-exec.md` (v2 exec)
 - Object API: `specs/bridge-object-api.md`
 
 ## Build
@@ -31,6 +31,11 @@ bash scripts/check.sh
 
 CI runs the same checks on Windows and Linux in `.github/workflows/ci.yml`.
 
+The build pins a local copy of `github.com/modelcontextprotocol/go-sdk` under
+`third_party/go-sdk`. Its one-line annotation serialization patch keeps
+`tools/list` byte-compatible with the frozen v1/v2 snapshots; see
+`third_party/go-sdk/PATCH.md`.
+
 ## Packaging
 
 ```powershell
@@ -47,7 +52,7 @@ executable bits and starts the bridge. Alternatively run
 ## Binaries
 
 - `process-backend.exe`: MCP stdio server exposing the five process tools. Reads `BRIDGE_WORKSPACE` and `BRIDGE_SHELL`.
-- `go-bridge.exe`: MCP Streamable HTTP server exposing all 15 bridge tools: process, workspace files, staging, system info, clipboard, and screenshot. Also serves the optional HTTP file service.
+- `go-bridge.exe`: MCP Streamable HTTP server exposing all 17 bridge tools: process, `exec`, `read_output`, workspace files, staging, system info, clipboard, and screenshot. Also serves the optional HTTP file service.
 
 ## Run
 
@@ -75,7 +80,7 @@ if err := instance.Start(ctx); err != nil {
 defer instance.Stop(context.Background())
 ```
 
-`Start`, `Stop`, `Health`, `Diagnostics`, `Addresses`, `WaitForReady`, `ShellSummary`, and `On` follow `specs/bridge-object-api.md`.
+`Start`, `Stop`, `Health`, `Diagnostics`, `Addresses`, `WaitForReady`, `ShellSummary`, and `On` follow `specs/bridge-object-api.md`; bridge-v2 adds the `Outputs` config block and 17 expected tools.
 
 ## Configuration
 
@@ -95,13 +100,18 @@ Copy `.env.example` to `.env` and set `LAPTOP_MCP_TOKEN`. Uncomment
 | `BRIDGE_STAGING_QUOTA_BYTES` | `2147483648` | Inbox plus outbox quota; must be at least the upload limit |
 | `BRIDGE_SCREENSHOT_BACKEND` | `auto` | `auto`, `ffmpeg`, or `powershell` |
 | `BRIDGE_SHELL` | platform default | Validated shell alias |
+| `BRIDGE_OUTPUT_DIR` | `<data>/outputs` | `exec` full-output directory |
+| `BRIDGE_OUTPUT_RETENTION_HOURS` | `24` | Output retention, 1..8760 hours |
+| `BRIDGE_OUTPUT_QUOTA_BYTES` | `1073741824` | Output directory quota |
+| `BRIDGE_EXEC_MAX_CONCURRENCY` | `8` | Concurrent `exec` limit, 1..64 |
 
 Endpoints:
 
 - MCP: `http://127.0.0.1:8765/mcp`
 - Files: `http://127.0.0.1:8766/files` (only when `BRIDGE_FILES_TOKEN` is set)
 
-Screenshots are saved under `<data>/screenshots` with 7-day retention and are inlined up to 4 MiB. Clipboard and screenshot tools depend on the host session; use `get_system_info` to inspect the detected backends before calling them.
+Screenshots are saved under `<data>/screenshots` with 7-day retention and are inlined up to 4 MiB. Clipboard and screenshot tools depend on the host session; use `get_system_info` to inspect the detected backends before calling them.\n\n## Exec (v2)\n\n`exec` runs one command and returns `exitCode`, `signal`, `terminationReason`, `timedOut`, `cancelled`, merged output, and an `outputId` for the complete log. Non-zero exits are normal results, not tool errors.\n\n```json\n{"command": "make test", "workdir": "project", "timeout_ms": 600000}\n```\n\n- `timeout_ms` is a hard timeout (default 120000, max 3600000). Timeout, MCP cancellation, disconnect, and bridge shutdown kill the process tree.\n- `workdir` defaults to `BRIDGE_WORKSPACE`; relative paths resolve against it and must already exist.\n- `env` overrides are merged into a token-cleaned environment; protected token names are rejected. `stdin` is UTF-8 and limited to 1 MiB.\n- Full output is written to `<data>/outputs/<outputId>.log` and expires after 24 hours by default. Inline output is capped at 51200 bytes/2000 lines.
+- `exec` is not a background launcher: it reaps the process tree when the call ends. Use the v1 `start_process` session tools for long-lived background work.\n- Use `read_output` with `outputId` (`offsetBytes`, `maxBytes`) to page through the full log. Binary pages use base64.\n- PowerShell/cmd output is forced to UTF-8; POSIX shells keep their native UTF-8 output.
 
 The default workspace moved from `<cwd>/workspace` to `<cwd>/data/workspace`; set `BRIDGE_WORKSPACE` explicitly to keep another location. Both services bind loopback only and tokens never appear in logs.
 
@@ -109,4 +119,4 @@ The default workspace moved from `<cwd>/workspace` to `<cwd>/data/workspace`; se
 
 - `deploy/tailscale.md`: Tailscale Serve routing, ACLs, and verification.
 - `deploy/security.md`: trust boundary, token handling, file service, and desktop capabilities.
-- `opencode.example.json`: recommended permissions for the 15 `laptop_*` tools.
+- `opencode.example.json`: recommended permissions for the 17 `laptop_*` tools.

@@ -32,6 +32,7 @@ type Config struct {
 	FilesHost      string
 	FilesPort      int
 	FilesPath      string
+	OutputsDir     string
 	ShellDefault   string
 	ShellAvailable []string
 	ShellPathStyle string
@@ -65,6 +66,7 @@ type PathsInfo struct {
 	DefaultWorkdir string      `json:"defaultWorkdir"`
 	WorkspaceRoot  string      `json:"workspaceRoot"`
 	DataDir        string      `json:"dataDir"`
+	Outputs        string      `json:"outputs"`
 	Staging        StagingInfo `json:"staging"`
 }
 
@@ -135,6 +137,7 @@ func (s *System) Get() (*Info, error) {
 			DefaultWorkdir: workspace,
 			WorkspaceRoot:  workspace,
 			DataDir:        absolutePath(s.cfg.DataDir),
+			Outputs:        absolutePath(s.cfg.OutputsDir),
 			Staging: StagingInfo{
 				Inbox:  absolutePath(s.cfg.StagingInbox),
 				Outbox: absolutePath(s.cfg.StagingOutbox),

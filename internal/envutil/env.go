@@ -27,3 +27,6 @@ func Clean(env []string) []string {
 func Cleaned() []string {
 	return Clean(os.Environ())
 }
+func IsBlocked(name string) bool {
+	return blockedEnvNames[strings.ToLower(name)]
+}

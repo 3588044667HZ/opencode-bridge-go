@@ -195,7 +195,7 @@ func TestCaptureScreenshotTool(t *testing.T) {
 		if !ok {
 			t.Fatalf("unexpected image content type: %T", result.Content[1])
 		}
-		if image.MIMEType != "image/png" {
+		if image.MIMEType != capture.MIMEType {
 			t.Fatalf("unexpected MIME type: %s", image.MIMEType)
 		}
 		decoded, err := base64.StdEncoding.DecodeString(string(image.Data))

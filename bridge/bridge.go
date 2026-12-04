@@ -477,6 +477,30 @@ func normalizeConfig(cfg Config, secrets Secrets) (Config, *BridgeError) {
 	if cfg.Files.Port != 0 && cfg.MCP.Port != 0 && cfg.Files.Port == cfg.MCP.Port {
 		return Config{}, newBridgeError(CodeInvalidConfig, "config.files.port must differ from config.mcp.port")
 	}
+	if cfg.Outputs.Dir == "" {
+		cfg.Outputs.Dir = filepath.Join(cfg.DataDir, "outputs")
+	} else if !filepath.IsAbs(cfg.Outputs.Dir) {
+		return Config{}, newBridgeError(CodeInvalidConfig, "config.outputs.dir must be an absolute path")
+	}
+	cfg.Outputs.Dir = filepath.Clean(cfg.Outputs.Dir)
+	if cfg.Outputs.RetentionHours == 0 {
+		cfg.Outputs.RetentionHours = 24
+	}
+	if cfg.Outputs.RetentionHours < 1 || cfg.Outputs.RetentionHours > 8760 {
+		return Config{}, newBridgeError(CodeInvalidConfig, "config.outputs.retentionHours must be between 1 and 8760")
+	}
+	if cfg.Outputs.QuotaBytes == 0 {
+		cfg.Outputs.QuotaBytes = 1024 * 1024 * 1024
+	}
+	if cfg.Outputs.QuotaBytes < 1 {
+		return Config{}, newBridgeError(CodeInvalidConfig, "config.outputs.quotaBytes must be positive")
+	}
+	if cfg.Outputs.MaxConcurrency == 0 {
+		cfg.Outputs.MaxConcurrency = 8
+	}
+	if cfg.Outputs.MaxConcurrency < 1 || cfg.Outputs.MaxConcurrency > 64 {
+		return Config{}, newBridgeError(CodeInvalidConfig, "config.outputs.maxConcurrency must be between 1 and 64")
+	}
 	if cfg.Files.MaxFileBytes <= 0 {
 		return Config{}, newBridgeError(CodeInvalidConfig, "config.files.maxFileBytes must be positive")
 	}

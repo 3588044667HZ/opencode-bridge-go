@@ -48,6 +48,12 @@ func main() {
 				MaxFileBytes:      cfg.MaxFileBytes,
 				StagingQuotaBytes: cfg.StagingQuotaBytes,
 			},
+			Outputs: bridge.OutputsConfig{
+				Dir:            cfg.OutputDir,
+				RetentionHours: cfg.OutputRetention,
+				QuotaBytes:     cfg.OutputQuotaBytes,
+				MaxConcurrency: cfg.ExecMaxConcurrency,
+			},
 			Screenshot: bridge.ScreenshotConfig{Backend: cfg.ScreenshotBackend},
 			Shell:      bridge.ShellConfig{Default: strings.TrimSpace(os.Getenv("BRIDGE_SHELL"))},
 		},
@@ -109,6 +115,7 @@ func logStartup(instance *bridge.Bridge) {
 	}
 	cfg := instance.Config()
 	log.Printf("Workspace: %s", cfg.Workspace)
+	log.Printf("Outputs: %s", cfg.Outputs.Dir)
 	log.Printf("Tools: %s", strings.Join(instance.ExpectedTools(), ", "))
 	shell := instance.ShellSummary()
 	log.Printf("Shell: %s (available: %s)", shell.Default, strings.Join(shell.Available, ", "))

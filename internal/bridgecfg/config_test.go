@@ -36,6 +36,12 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.ScreenshotBackend != "auto" {
 		t.Fatalf("unexpected screenshot backend: %s", cfg.ScreenshotBackend)
 	}
+	if cfg.OutputDir != filepath.Join(root, "data", "outputs") {
+		t.Fatalf("unexpected output dir: %s", cfg.OutputDir)
+	}
+	if cfg.OutputRetention != DefaultOutputRetention || cfg.OutputQuotaBytes != DefaultOutputQuota || cfg.ExecMaxConcurrency != DefaultExecConcurrency {
+		t.Fatalf("unexpected exec defaults: %#v", cfg)
+	}
 	if cfg.StagingInbox() != filepath.Join(root, "data", "staging", "inbox") {
 		t.Fatalf("unexpected inbox: %s", cfg.StagingInbox())
 	}
@@ -56,12 +62,13 @@ func TestLoadRelativePaths(t *testing.T) {
 		"LAPTOP_MCP_TOKEN":   "mcp-token",
 		"BRIDGE_DATA_DIR":    "state",
 		"BRIDGE_WORKSPACE":   "work",
+		"BRIDGE_OUTPUT_DIR":  "logs-output",
 		"BRIDGE_FILES_TOKEN": "file-token",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.DataDir != filepath.Join(root, "state") || cfg.Workspace != filepath.Join(root, "work") {
+	if cfg.DataDir != filepath.Join(root, "state") || cfg.Workspace != filepath.Join(root, "work") || cfg.OutputDir != filepath.Join(root, "logs-output") {
 		t.Fatalf("unexpected paths: %#v", cfg)
 	}
 	if !cfg.FilesEnabled {
@@ -84,6 +91,9 @@ func TestLoadErrors(t *testing.T) {
 		{"invalid quota", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_STAGING_QUOTA_BYTES": "abc"}, "BRIDGE_STAGING_QUOTA_BYTES"},
 		{"quota below max", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_MAX_FILE_BYTES": "100", "BRIDGE_STAGING_QUOTA_BYTES": "50"}, "BRIDGE_STAGING_QUOTA_BYTES"},
 		{"invalid backend", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_SCREENSHOT_BACKEND": "magic"}, "BRIDGE_SCREENSHOT_BACKEND"},
+		{"invalid output retention", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_OUTPUT_RETENTION_HOURS": "0"}, "BRIDGE_OUTPUT_RETENTION_HOURS"},
+		{"invalid output quota", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_OUTPUT_QUOTA_BYTES": "0"}, "BRIDGE_OUTPUT_QUOTA_BYTES"},
+		{"invalid concurrency", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_EXEC_MAX_CONCURRENCY": "65"}, "BRIDGE_EXEC_MAX_CONCURRENCY"},
 		{"equal tokens", map[string]string{"LAPTOP_MCP_TOKEN": "same", "BRIDGE_FILES_TOKEN": "same"}, "BRIDGE_FILES_TOKEN"},
 	}
 	for _, tc := range cases {
@@ -108,7 +118,7 @@ func TestEnsureDirs(t *testing.T) {
 	if err := cfg.EnsureDirs(); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{cfg.DataDir, cfg.Workspace, cfg.StagingInbox(), cfg.StagingOutbox(), cfg.ScreenshotsDir()} {
+	for _, dir := range []string{cfg.DataDir, cfg.Workspace, cfg.StagingInbox(), cfg.StagingOutbox(), cfg.ScreenshotsDir(), cfg.OutputDir} {
 		info, err := os.Stat(dir)
 		if err != nil {
 			t.Fatal(err)

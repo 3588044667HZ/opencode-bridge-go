@@ -3,8 +3,8 @@ package bridge
 import "fmt"
 
 const (
-	APIVersion      = 1
-	ContractVersion = "bridge-v1"
+	APIVersion      = 2
+	ContractVersion = "bridge-v2"
 )
 
 type State string
@@ -71,6 +71,13 @@ type FilesConfig struct {
 	StagingQuotaBytes int64  `json:"stagingQuotaBytes"`
 }
 
+type OutputsConfig struct {
+	Dir            string `json:"dir"`
+	RetentionHours int    `json:"retentionHours"`
+	QuotaBytes     int64  `json:"quotaBytes"`
+	MaxConcurrency int    `json:"maxConcurrency"`
+}
+
 type ScreenshotConfig struct {
 	Backend string `json:"backend"`
 }
@@ -86,6 +93,7 @@ type Config struct {
 	Workspace  string           `json:"workspace"`
 	MCP        MCPConfig        `json:"mcp"`
 	Files      FilesConfig      `json:"files"`
+	Outputs    OutputsConfig    `json:"outputs"`
 	Screenshot ScreenshotConfig `json:"screenshot"`
 	Shell      ShellConfig      `json:"shell"`
 }
@@ -189,6 +197,7 @@ type FileServiceErrorEvent struct {
 var expectedToolNames = []string{
 	"capture_screenshot",
 	"delete_staged_file",
+	"exec",
 	"force_terminate",
 	"get_clipboard",
 	"get_system_info",
@@ -197,6 +206,7 @@ var expectedToolNames = []string{
 	"list_sessions",
 	"list_staged_files",
 	"read_file",
+	"read_output",
 	"read_process_output",
 	"set_clipboard",
 	"start_process",

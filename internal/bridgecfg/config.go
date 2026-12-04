@@ -9,24 +9,31 @@ import (
 )
 
 const (
-	DefaultMCPPort      = 8765
-	DefaultFilesPort    = 8766
-	DefaultMaxFileBytes = int64(536870912)
-	DefaultStagingQuota = int64(2147483648)
-	FilesHost           = "127.0.0.1"
-	FilesPath           = "/files"
+	DefaultMCPPort         = 8765
+	DefaultFilesPort       = 8766
+	DefaultMaxFileBytes    = int64(536870912)
+	DefaultStagingQuota    = int64(2147483648)
+	DefaultOutputRetention = 24
+	DefaultOutputQuota     = int64(1024 * 1024 * 1024)
+	DefaultExecConcurrency = 8
+	FilesHost              = "127.0.0.1"
+	FilesPath              = "/files"
 )
 
 type Config struct {
-	Root              string
-	DataDir           string
-	Workspace         string
-	MCPPort           int
-	FilesPort         int
-	FilesEnabled      bool
-	MaxFileBytes      int64
-	StagingQuotaBytes int64
-	ScreenshotBackend string
+	Root               string
+	DataDir            string
+	Workspace          string
+	MCPPort            int
+	FilesPort          int
+	FilesEnabled       bool
+	MaxFileBytes       int64
+	StagingQuotaBytes  int64
+	OutputDir          string
+	OutputRetention    int
+	OutputQuotaBytes   int64
+	ExecMaxConcurrency int
+	ScreenshotBackend  string
 }
 
 type Secrets struct {
@@ -52,6 +59,10 @@ func Load(getenv func(string) string, root string) (Config, Secrets, error) {
 	if err != nil {
 		return Config{}, Secrets{}, fmt.Errorf("BRIDGE_WORKSPACE: %w", err)
 	}
+	outputDir, err := resolvePath(rootAbs, strings.TrimSpace(getenv("BRIDGE_OUTPUT_DIR")), filepath.Join(dataDir, "outputs"))
+	if err != nil {
+		return Config{}, Secrets{}, fmt.Errorf("BRIDGE_OUTPUT_DIR: %w", err)
+	}
 	mcpPort, err := parsePort("BRIDGE_PORT", getenv("BRIDGE_PORT"), DefaultMCPPort)
 	if err != nil {
 		return Config{}, Secrets{}, err
@@ -74,6 +85,18 @@ func Load(getenv func(string) string, root string) (Config, Secrets, error) {
 	if stagingQuota < maxFileBytes {
 		return Config{}, Secrets{}, fmt.Errorf("BRIDGE_STAGING_QUOTA_BYTES must be greater than or equal to BRIDGE_MAX_FILE_BYTES")
 	}
+	outputRetention, err := parseRangeInt("BRIDGE_OUTPUT_RETENTION_HOURS", getenv("BRIDGE_OUTPUT_RETENTION_HOURS"), DefaultOutputRetention, 1, 8760)
+	if err != nil {
+		return Config{}, Secrets{}, err
+	}
+	outputQuota, err := parseBytes("BRIDGE_OUTPUT_QUOTA_BYTES", getenv("BRIDGE_OUTPUT_QUOTA_BYTES"), DefaultOutputQuota)
+	if err != nil {
+		return Config{}, Secrets{}, err
+	}
+	execConcurrency, err := parseRangeInt("BRIDGE_EXEC_MAX_CONCURRENCY", getenv("BRIDGE_EXEC_MAX_CONCURRENCY"), DefaultExecConcurrency, 1, 64)
+	if err != nil {
+		return Config{}, Secrets{}, err
+	}
 	screenshotBackend, err := parseScreenshotBackend(getenv("BRIDGE_SCREENSHOT_BACKEND"))
 	if err != nil {
 		return Config{}, Secrets{}, err
@@ -84,15 +107,19 @@ func Load(getenv func(string) string, root string) (Config, Secrets, error) {
 		return Config{}, Secrets{}, fmt.Errorf("BRIDGE_FILES_TOKEN must differ from LAPTOP_MCP_TOKEN")
 	}
 	cfg := Config{
-		Root:              rootAbs,
-		DataDir:           dataDir,
-		Workspace:         workspace,
-		MCPPort:           mcpPort,
-		FilesPort:         filesPort,
-		FilesEnabled:      filesEnabled,
-		MaxFileBytes:      maxFileBytes,
-		StagingQuotaBytes: stagingQuota,
-		ScreenshotBackend: screenshotBackend,
+		Root:               rootAbs,
+		DataDir:            dataDir,
+		Workspace:          workspace,
+		MCPPort:            mcpPort,
+		FilesPort:          filesPort,
+		FilesEnabled:       filesEnabled,
+		MaxFileBytes:       maxFileBytes,
+		StagingQuotaBytes:  stagingQuota,
+		OutputDir:          outputDir,
+		OutputRetention:    outputRetention,
+		OutputQuotaBytes:   outputQuota,
+		ExecMaxConcurrency: execConcurrency,
+		ScreenshotBackend:  screenshotBackend,
 	}
 	return cfg, Secrets{MCPToken: mcpToken, FilesToken: filesToken}, nil
 }
@@ -124,6 +151,7 @@ func (c Config) EnsureDirs() error {
 		c.StagingInbox(),
 		c.StagingOutbox(),
 		c.ScreenshotsDir(),
+		c.OutputDir,
 	}
 	for _, dir := range dirs {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -183,6 +211,18 @@ func parsePort(name, value string, fallback int) (int, error) {
 		return 0, fmt.Errorf("%s must be an integer between 1 and 65535", name)
 	}
 	return port, nil
+}
+
+func parseRangeInt(name, value string, fallback, min, max int) (int, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil || parsed < min || parsed > max {
+		return 0, fmt.Errorf("%s must be an integer between %d and %d", name, min, max)
+	}
+	return parsed, nil
 }
 
 func parseBytes(name, value string, fallback int64) (int64, error) {

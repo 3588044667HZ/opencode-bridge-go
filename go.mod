@@ -7,6 +7,10 @@ require (
 	golang.org/x/sys v0.41.0
 )
 
+// Local fork: omit false idempotentHint so tools/list matches the frozen
+// bridge-v1 snapshot while retaining explicit readOnlyHint=false.
+replace github.com/modelcontextprotocol/go-sdk => ./third_party/go-sdk
+
 require (
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/segmentio/asm v1.1.3 // indirect

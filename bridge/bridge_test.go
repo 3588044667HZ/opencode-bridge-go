@@ -24,6 +24,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"go-bridge/bridge"
+	"go-bridge/internal/execsvc"
 )
 
 type authTransport struct {
@@ -310,7 +311,7 @@ func loadSnapshot(t *testing.T) map[string]map[string]any {
 	if !ok {
 		t.Fatal("cannot locate bridge test source")
 	}
-	path := filepath.Join(filepath.Dir(file), "..", "specs", "bridge-tools-v1.snapshot.json")
+	path := filepath.Join(filepath.Dir(file), "..", "specs", "bridge-tools-v2.snapshot.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -322,7 +323,7 @@ func loadSnapshot(t *testing.T) map[string]map[string]any {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		t.Fatal(err)
 	}
-	if raw.ContractVersion != "bridge-v1" {
+	if raw.ContractVersion != "bridge-v2" {
 		t.Fatalf("unexpected contract version %q", raw.ContractVersion)
 	}
 	tools := make(map[string]map[string]any, len(raw.Tools))
@@ -357,8 +358,8 @@ func verifyToolSurface(t *testing.T, session *mcp.ClientSession) {
 		actual[tool.Name] = value
 	}
 	snapshot := loadSnapshot(t)
-	if len(actual) != len(snapshot) || len(actual) != 15 {
-		t.Fatalf("expected 15 tools, got %d: %v", len(actual), toolNames(actual))
+	if len(actual) != len(snapshot) || len(actual) != 17 {
+		t.Fatalf("expected 17 tools, got %d: %v", len(actual), toolNames(actual))
 	}
 	for name, want := range snapshot {
 		got, ok := actual[name]
@@ -370,10 +371,8 @@ func verifyToolSurface(t *testing.T, session *mcp.ClientSession) {
 		}
 		gotAnnotations, _ := got["annotations"].(map[string]any)
 		wantAnnotations, _ := want["annotations"].(map[string]any)
-		for _, key := range []string{"readOnlyHint", "destructiveHint", "openWorldHint"} {
-			if gotAnnotations[key] != wantAnnotations[key] {
-				t.Fatalf("%s annotation %s mismatch: got %v, want %v", name, key, gotAnnotations[key], wantAnnotations[key])
-			}
+		if !reflect.DeepEqual(gotAnnotations, wantAnnotations) {
+			t.Fatalf("%s annotations mismatch: got %v, want %v", name, gotAnnotations, wantAnnotations)
 		}
 		if !reflect.DeepEqual(got["inputSchema"], want["inputSchema"]) {
 			t.Fatalf("%s inputSchema mismatch:\n got: %#v\nwant: %#v", name, got["inputSchema"], want["inputSchema"])
@@ -408,6 +407,7 @@ type systemInfo struct {
 		DefaultWorkdir string `json:"defaultWorkdir"`
 		WorkspaceRoot  string `json:"workspaceRoot"`
 		DataDir        string `json:"dataDir"`
+		Outputs        string `json:"outputs"`
 		Staging        struct {
 			Inbox  string `json:"inbox"`
 			Outbox string `json:"outbox"`
@@ -456,10 +456,10 @@ func TestBridgeLifecycle(t *testing.T) {
 	if instance.State() != bridge.StateNew {
 		t.Fatalf("unexpected state: %s", instance.State())
 	}
-	if instance.APIVersion() != 1 || instance.ContractVersion() != "bridge-v1" {
+	if instance.APIVersion() != 2 || instance.ContractVersion() != "bridge-v2" {
 		t.Fatalf("unexpected versions: %d %s", instance.APIVersion(), instance.ContractVersion())
 	}
-	if len(instance.ExpectedTools()) != 15 {
+	if len(instance.ExpectedTools()) != 17 {
 		t.Fatalf("unexpected expected tools: %v", instance.ExpectedTools())
 	}
 	if instance.Addresses() != nil || instance.MCPURL() != nil || instance.FilesURL() != nil {
@@ -521,7 +521,7 @@ func TestBridgeLifecycle(t *testing.T) {
 	default:
 	}
 	health := instance.Health(context.Background())
-	if health.State != bridge.StateRunning || !health.MCP.OK || len(health.MCP.Tools) != 15 {
+	if health.State != bridge.StateRunning || !health.MCP.OK || len(health.MCP.Tools) != 17 {
 		t.Fatalf("unexpected health: %#v", health)
 	}
 	if !health.Files.Enabled || health.Files.OK == nil || !*health.Files.OK || health.Files.URL == nil {
@@ -531,7 +531,7 @@ func TestBridgeLifecycle(t *testing.T) {
 	if diagnostics.State != bridge.StateRunning || diagnostics.PID == nil || diagnostics.StartedAt == nil {
 		t.Fatalf("unexpected diagnostics: %#v", diagnostics)
 	}
-	if len(diagnostics.ExpectedTools) != 15 || diagnostics.Addresses == nil {
+	if len(diagnostics.ExpectedTools) != 17 || diagnostics.Addresses == nil {
 		t.Fatalf("unexpected diagnostics: %#v", diagnostics)
 	}
 	configJSON, err := json.Marshal(diagnostics.Config)
@@ -564,7 +564,7 @@ func TestBridgeLifecycle(t *testing.T) {
 	if info.FileService.BaseURL == nil || *info.FileService.BaseURL != *instance.FilesURL() {
 		t.Fatalf("unexpected file service URL: %#v", info.FileService.BaseURL)
 	}
-	if info.Paths.WorkspaceRoot != cfg.Workspace || info.Paths.DataDir != cfg.DataDir {
+	if info.Paths.WorkspaceRoot != cfg.Workspace || info.Paths.DataDir != cfg.DataDir || info.Paths.Outputs == "" {
 		t.Fatalf("unexpected paths: %#v", info.Paths)
 	}
 	if info.Shell.Default == "" || info.Shell.PathStyle == "" {
@@ -635,6 +635,32 @@ func TestBridgeLifecycle(t *testing.T) {
 		if strings.Contains(envText, "env-mcp-secret") || strings.Contains(envText, "env-files-secret") || strings.Contains(envText, "env-gateway-secret") {
 			t.Fatalf("token value leaked: %s", envText)
 		}
+	})
+
+	t.Run("exec", func(t *testing.T) {
+		execText := callText(t, session, "exec", map[string]any{
+			"command":    echoCommand(),
+			"timeout_ms": 10000,
+		})
+		var execResult execsvc.Result
+		if err := json.Unmarshal([]byte(execText), &execResult); err != nil {
+			t.Fatal(err)
+		}
+		if execResult.ExitCode == nil || *execResult.ExitCode != 0 || !strings.Contains(execResult.Output, "bridge-ok") {
+			t.Fatalf("unexpected exec result: %#v", execResult)
+		}
+		readText := callText(t, session, "read_output", map[string]any{
+			"outputId": execResult.OutputID,
+			"maxBytes": 200,
+		})
+		var page execsvc.ReadResult
+		if err := json.Unmarshal([]byte(readText), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.TotalBytes != execResult.OutputBytes || !strings.Contains(page.Content, "bridge-ok") {
+			t.Fatalf("unexpected read output: %#v", page)
+		}
+		requireToolError(t, session, "exec", map[string]any{}, "invalid_arguments")
 	})
 
 	t.Run("staging", func(t *testing.T) {
@@ -752,11 +778,12 @@ func TestBridgeLifecycle(t *testing.T) {
 			t.Fatalf("screenshot failed: %s", message)
 		}
 		var metadata struct {
-			Path    string `json:"path"`
-			Width   int    `json:"width"`
-			Height  int    `json:"height"`
-			Bytes   int64  `json:"bytes"`
-			Inlined bool   `json:"inlined"`
+			Path     string `json:"path"`
+			Width    int    `json:"width"`
+			Height   int    `json:"height"`
+			Bytes    int64  `json:"bytes"`
+			Inlined  bool   `json:"inline"`
+			MIMEType string `json:"mimeType"`
 		}
 		if err := json.Unmarshal([]byte(toolText(t, result)), &metadata); err != nil {
 			t.Fatal(err)
@@ -779,7 +806,7 @@ func TestBridgeLifecycle(t *testing.T) {
 			if !ok {
 				t.Fatalf("unexpected image type: %T", result.Content[1])
 			}
-			if image.MIMEType != "image/png" {
+			if image.MIMEType != metadata.MIMEType {
 				t.Fatalf("unexpected mime type: %s", image.MIMEType)
 			}
 			decoded, err := base64.StdEncoding.DecodeString(string(image.Data))
@@ -919,6 +946,10 @@ func TestBridgeValidation(t *testing.T) {
 		{"same ports", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.MCP.Port = 12345; cfg.Files.Port = 12345 }},
 		{"max bytes", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Files.MaxFileBytes = 0 }},
 		{"quota", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Files.StagingQuotaBytes = 1 }},
+		{"outputs dir", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Outputs.Dir = "relative" }},
+		{"outputs retention", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Outputs.RetentionHours = 9000 }},
+		{"outputs quota", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Outputs.QuotaBytes = -1 }},
+		{"outputs concurrency", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Outputs.MaxConcurrency = 65 }},
 		{"screenshot", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Screenshot.Backend = "magic" }},
 		{"shell", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Shell.Default = "definitely-not-a-shell" }},
 		{"mcp token", bridge.CodeInvalidSecret, func(_ *bridge.Config, secrets *bridge.Secrets) { secrets.MCPToken = "" }},
@@ -1003,6 +1034,44 @@ func TestBridgePortInUse(t *testing.T) {
 	_ = filesListener.Close()
 }
 
+func TestBridgeStopCancelsExec(t *testing.T) {
+	cfg := newTestConfig(t, false)
+	secrets := newTestSecrets()
+	secrets.FilesToken = ""
+	instance := newTestBridge(t, cfg, secrets, testEnv(), nil)
+	if err := instance.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	session := connectMCP(t, instance, secrets.MCPToken)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		_, _ = session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "exec",
+			Arguments: map[string]any{
+				"command":    longCommand(),
+				"timeout_ms": 60000,
+			},
+		})
+	}()
+	time.Sleep(500 * time.Millisecond)
+	stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	started := time.Now()
+	if err := instance.Stop(stopCtx); err != nil {
+		t.Fatalf("stop failed: %v", err)
+	}
+	if elapsed := time.Since(started); elapsed > 8*time.Second {
+		t.Fatalf("stop took too long: %s", elapsed)
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("exec tool call did not finish after stop")
+	}
+}
 func TestBridgeStopFromNew(t *testing.T) {
 	instance := newTestBridge(t, newTestConfig(t, true), newTestSecrets(), testEnv(), nil)
 	if err := instance.Stop(context.Background()); err != nil {

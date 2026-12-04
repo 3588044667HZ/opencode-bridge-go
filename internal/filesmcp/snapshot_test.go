@@ -111,10 +111,8 @@ func compareTool(t *testing.T, name string, got, want map[string]any) {
 	if !ok {
 		t.Fatalf("%s snapshot has no annotations", name)
 	}
-	for _, key := range []string{"readOnlyHint", "destructiveHint", "openWorldHint"} {
-		if gotAnnotations[key] != wantAnnotations[key] {
-			t.Fatalf("%s annotation %s mismatch: got %v, want %v", name, key, gotAnnotations[key], wantAnnotations[key])
-		}
+	if !reflect.DeepEqual(gotAnnotations, wantAnnotations) {
+		t.Fatalf("%s annotations mismatch: got %v, want %v", name, gotAnnotations, wantAnnotations)
 	}
 	if !reflect.DeepEqual(got["inputSchema"], want["inputSchema"]) {
 		t.Fatalf("%s inputSchema mismatch:\n got: %#v\nwant: %#v", name, got["inputSchema"], want["inputSchema"])

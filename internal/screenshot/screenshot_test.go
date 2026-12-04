@@ -36,7 +36,7 @@ func TestBuildCaptureResult(t *testing.T) {
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	result, err := buildCaptureResult(path, "ffmpeg")
+	result, err := buildCaptureResult(path, "ffmpeg", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestBuildCaptureResultTooLarge(t *testing.T) {
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	result, err := buildCaptureResult(path, "powershell")
+	result, err := buildCaptureResult(path, "powershell", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,9 +104,10 @@ func TestCleanup(t *testing.T) {
 		}
 		return path
 	}
-	oldFile := write("old.png", 8*24*time.Hour)
-	recentFile := write("recent.png", 6*24*time.Hour)
-	oldDir := filepath.Join(dir, "old-dir")
+	oldFile := write("screenshot-old.png", 8*24*time.Hour)
+	recentFile := write("screenshot-recent.png", 6*24*time.Hour)
+	unrelatedFile := write("notes.txt", 8*24*time.Hour)
+	oldDir := filepath.Join(dir, "screenshot-old-dir")
 	if err := os.Mkdir(oldDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +123,9 @@ func TestCleanup(t *testing.T) {
 	}
 	if _, err := os.Stat(recentFile); err != nil {
 		t.Fatalf("recent file removed: %v", err)
+	}
+	if _, err := os.Stat(unrelatedFile); err != nil {
+		t.Fatalf("unrelated file removed: %v", err)
 	}
 	if _, err := os.Stat(oldDir); err != nil {
 		t.Fatalf("directory removed: %v", err)

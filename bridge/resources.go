@@ -16,6 +16,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"go-bridge/internal/clipboard"
+	"go-bridge/internal/execmcp"
+	"go-bridge/internal/execsvc"
 	"go-bridge/internal/files"
 	"go-bridge/internal/fileserver"
 	"go-bridge/internal/filesmcp"
@@ -28,6 +30,7 @@ import (
 
 type resources struct {
 	manager     *process.Manager
+	exec        *execsvc.Service
 	fileService *files.Service
 	fileServer  *fileserver.Server
 	mcpListener net.Listener
@@ -74,6 +77,7 @@ func (b *Bridge) startResources(ctx context.Context, cfg Config, secrets Secrets
 		filepath.Join(cfg.DataDir, "staging", "inbox"),
 		filepath.Join(cfg.DataDir, "staging", "outbox"),
 		filepath.Join(cfg.DataDir, "screenshots"),
+		cfg.Outputs.Dir,
 	}
 	for _, dir := range directories {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -113,6 +117,19 @@ func (b *Bridge) startResources(ctx context.Context, cfg Config, secrets Secrets
 		return cleanup(newBridgeError(CodeStartFailed, "%v", err))
 	}
 	res.fileService = fileService
+	execService, err := execsvc.New(execsvc.Config{
+		Workspace:      cfg.Workspace,
+		ShellAlias:     cfg.Shell.Default,
+		Env:            env,
+		OutputDir:      cfg.Outputs.Dir,
+		Retention:      time.Duration(cfg.Outputs.RetentionHours) * time.Hour,
+		QuotaBytes:     cfg.Outputs.QuotaBytes,
+		MaxConcurrency: cfg.Outputs.MaxConcurrency,
+	})
+	if err != nil {
+		return cleanup(newBridgeError(CodeStartFailed, "%v", err))
+	}
+	res.exec = execService
 	screenshotService, err := screenshot.NewWithEnv(filepath.Join(cfg.DataDir, "screenshots"), cfg.Screenshot.Backend, env)
 	if err != nil {
 		return cleanup(newBridgeError(CodeStartFailed, "%v", err))
@@ -151,14 +168,16 @@ func (b *Bridge) startResources(ctx context.Context, cfg Config, secrets Secrets
 		FilesHost:      cfg.Files.Host,
 		FilesPort:      filesPort,
 		FilesPath:      cfg.Files.Path,
+		OutputsDir:     cfg.Outputs.Dir,
 		ShellDefault:   res.shell.Default,
 		ShellAvailable: res.shell.Available,
 		ShellPathStyle: res.shell.PathStyle,
 	}, screenshotService.Capability(), clipboardService.Capability())
 	res.system = systemService
 
-	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "go-bridge", Version: "0.1.0"}, nil)
+	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "go-bridge", Version: "0.2.0"}, nil)
 	processmcp.Register(mcpServer, manager)
+	execmcp.Register(mcpServer, execService)
 	filesmcp.Register(mcpServer, fileService)
 	systemmcp.Register(mcpServer, systemService, clipboardService, screenshotService)
 
@@ -213,6 +232,11 @@ func (b *Bridge) stopResources(res *resources, ctx context.Context) error {
 		}
 	}
 	var firstErr error
+	if res.exec != nil {
+		if err := res.exec.Close(ctx); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
 	if res.fileServer != nil {
 		if err := res.fileServer.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			firstErr = err
@@ -293,6 +317,17 @@ func (b *Bridge) cleanupOnce(res *resources) {
 				stats.Files,
 				stats.Bytes,
 			), map[string]any{"component": "screenshot"})
+		}
+	}
+	if res.exec != nil {
+		if stats, err := res.exec.Cleanup(time.Now()); err != nil {
+			b.log(LevelWarn, "output cleanup failed", map[string]any{"component": "exec", "code": "io_error"})
+		} else if stats.Files > 0 {
+			b.log(LevelInfo, fmt.Sprintf(
+				"output cleanup: files=%d bytes=%d",
+				stats.Files,
+				stats.Bytes,
+			), map[string]any{"component": "exec"})
 		}
 	}
 }
