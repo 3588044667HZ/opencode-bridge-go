@@ -32,6 +32,8 @@ type readOutputArgs struct {
 func Register(server *mcp.Server, service *execsvc.Service) {
 	registerBash(server, service)
 	server.AddTool(execTool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		ctx, cancel := requestScopedContext(ctx, req)
+		defer cancel()
 		var args execArgs
 		if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
 			return errorResult("exec", execsvc.NewError("invalid_arguments", "%v", err)), nil
@@ -121,6 +123,18 @@ func Register(server *mcp.Server, service *execsvc.Service) {
 		}
 		return jsonResult("read_output", "io_error", result), nil
 	})
+}
+
+func requestScopedContext(ctx context.Context, req *mcp.CallToolRequest) (context.Context, context.CancelFunc) {
+	if req == nil || req.Extra == nil || req.Extra.Context == nil {
+		return ctx, func() {}
+	}
+	scoped, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(req.Extra.Context, cancel)
+	return scoped, func() {
+		stop()
+		cancel()
+	}
 }
 
 func jsonResult(tool, fallback string, value any) *mcp.CallToolResult {

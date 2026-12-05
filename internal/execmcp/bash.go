@@ -20,6 +20,8 @@ type bashArgs struct {
 
 func registerBash(server *mcp.Server, service *execsvc.Service) {
 	server.AddTool(bashTool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		ctx, cancel := requestScopedContext(ctx, req)
+		defer cancel()
 		var args bashArgs
 		if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
 			return errorResult("bash", execsvc.NewError("invalid_arguments", "%v", err)), nil

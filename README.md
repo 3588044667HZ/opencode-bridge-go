@@ -119,7 +119,7 @@ Screenshots are saved under `<data>/screenshots` with 7-day retention and are in
 
 ## Bash (v3)
 
-`bash` is the normal shell tool and intentionally mirrors OpenCode's local shell interface: `command`, `timeout` (milliseconds, default 120000), and `workdir`. It runs one fresh synchronous process, merges stdout/stderr, and returns plain text with the tail preview (2000 lines / 51200 bytes). Truncated output points to `read_output(outputId)` for the complete log. Timeout and cancellation kill the process tree.
+`bash` is the normal shell tool and intentionally mirrors OpenCode's local shell interface: `command`, `timeout` (milliseconds, default 120000), and `workdir`. It runs one fresh synchronous process, merges stdout/stderr, and returns plain text with the tail preview (2000 lines / 51200 bytes). Truncated output points to `read_output(outputId)` for the complete log. Timeout, MCP cancellation, and HTTP request disconnect kill the process tree.
 
 ```json
 {"command": "make test", "workdir": "project", "timeout": 600000}

@@ -632,6 +632,11 @@ type RequestExtra struct {
 	TokenInfo *auth.TokenInfo // bearer token info (e.g. from OAuth) if any
 	Header    http.Header     // header from HTTP request, if any
 
+	// Context is the originating HTTP request context, if the transport has
+	// one. Tool handlers can use it to stop work when the client disconnects
+	// before the JSON-RPC response can be delivered.
+	Context context.Context
+
 	// If set, CloseSSEStream explicitly closes the current SSE request stream.
 	//
 	// [SEP-1699] introduced server-side SSE stream disconnection: for

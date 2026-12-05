@@ -1585,6 +1585,7 @@ func (c *streamableServerConn) servePOST(w http.ResponseWriter, req *http.Reques
 			jreq.Extra = &RequestExtra{
 				TokenInfo: tokenInfo,
 				Header:    req.Header,
+				Context:   req.Context(),
 			}
 			if jreq.IsCall() {
 				calls[jreq.ID] = struct{}{}

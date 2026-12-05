@@ -75,7 +75,8 @@ v3 不实现：
 - 每次调用启动一个新的同步 shell 进程，不保留跨调用的 cwd/env/shell 状态。
 - 无 PTY；交互式命令会等待到超时。
 - 使用与 `exec` 相同的 shell 检测、workdir 解析、环境清理和进程树回收。
-- 超时、MCP 取消、bridge 停止都会终止整棵进程树。
+- 超时、MCP 取消、HTTP 请求断开、bridge 停止都会终止整棵进程树。
+- HTTP 断开通过本地 go-sdk 的 `RequestExtra.Context` 传递原始 POST 请求上下文；tool handler 把它与 MCP handler context 合并后传给 exec 服务。
 - 非 0 exit code 是正常结果，不设置 `isError`。
 
 ## 6. 输出
