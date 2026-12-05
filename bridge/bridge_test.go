@@ -316,7 +316,7 @@ func loadSnapshot(t *testing.T) map[string]map[string]any {
 	if !ok {
 		t.Fatal("cannot locate bridge test source")
 	}
-	path := filepath.Join(filepath.Dir(file), "..", "specs", "bridge-tools-v2.snapshot.json")
+	path := filepath.Join(filepath.Dir(file), "..", "specs", "bridge-tools-v3.snapshot.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -328,7 +328,7 @@ func loadSnapshot(t *testing.T) map[string]map[string]any {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		t.Fatal(err)
 	}
-	if raw.ContractVersion != "bridge-v2" {
+	if raw.ContractVersion != "bridge-v3" {
 		t.Fatalf("unexpected contract version %q", raw.ContractVersion)
 	}
 	tools := make(map[string]map[string]any, len(raw.Tools))
@@ -363,8 +363,8 @@ func verifyToolSurface(t *testing.T, session *mcp.ClientSession) {
 		actual[tool.Name] = value
 	}
 	snapshot := loadSnapshot(t)
-	if len(actual) != len(snapshot) || len(actual) != 17 {
-		t.Fatalf("expected 17 tools, got %d: %v", len(actual), toolNames(actual))
+	if len(actual) != len(snapshot) || len(actual) != 18 {
+		t.Fatalf("expected 18 tools, got %d: %v", len(actual), toolNames(actual))
 	}
 	for name, want := range snapshot {
 		got, ok := actual[name]
@@ -461,10 +461,10 @@ func TestBridgeLifecycle(t *testing.T) {
 	if instance.State() != bridge.StateNew {
 		t.Fatalf("unexpected state: %s", instance.State())
 	}
-	if instance.APIVersion() != 2 || instance.ContractVersion() != "bridge-v2" {
+	if instance.APIVersion() != 3 || instance.ContractVersion() != "bridge-v3" {
 		t.Fatalf("unexpected versions: %d %s", instance.APIVersion(), instance.ContractVersion())
 	}
-	if len(instance.ExpectedTools()) != 17 {
+	if len(instance.ExpectedTools()) != 18 {
 		t.Fatalf("unexpected expected tools: %v", instance.ExpectedTools())
 	}
 	if instance.Addresses() != nil || instance.MCPURL() != nil || instance.FilesURL() != nil {
@@ -526,7 +526,7 @@ func TestBridgeLifecycle(t *testing.T) {
 	default:
 	}
 	health := instance.Health(context.Background())
-	if health.State != bridge.StateRunning || !health.MCP.OK || len(health.MCP.Tools) != 17 {
+	if health.State != bridge.StateRunning || !health.MCP.OK || len(health.MCP.Tools) != 18 {
 		t.Fatalf("unexpected health: %#v", health)
 	}
 	if !health.Files.Enabled || health.Files.OK == nil || !*health.Files.OK || health.Files.URL == nil {
@@ -536,7 +536,7 @@ func TestBridgeLifecycle(t *testing.T) {
 	if diagnostics.State != bridge.StateRunning || diagnostics.PID == nil || diagnostics.StartedAt == nil {
 		t.Fatalf("unexpected diagnostics: %#v", diagnostics)
 	}
-	if len(diagnostics.ExpectedTools) != 17 || diagnostics.Addresses == nil {
+	if len(diagnostics.ExpectedTools) != 18 || diagnostics.Addresses == nil {
 		t.Fatalf("unexpected diagnostics: %#v", diagnostics)
 	}
 	configJSON, err := json.Marshal(diagnostics.Config)
@@ -661,6 +661,21 @@ func TestBridgeLifecycle(t *testing.T) {
 		if strings.Contains(envText, "env-mcp-secret") || strings.Contains(envText, "env-files-secret") || strings.Contains(envText, "env-gateway-secret") {
 			t.Fatalf("token value leaked: %s", envText)
 		}
+	})
+
+	t.Run("bash", func(t *testing.T) {
+		bashResult := callTool(t, session, "bash", map[string]any{
+			"command": echoCommand(),
+			"timeout": 10000,
+		})
+		if bashResult.IsError {
+			t.Fatalf("bash failed: %s", toolText(t, bashResult))
+		}
+		bashText := toolText(t, bashResult)
+		if !strings.Contains(bashText, "bridge-ok") || strings.Contains(bashText, `"exitCode"`) {
+			t.Fatalf("unexpected bash text: %q", bashText)
+		}
+		requireToolError(t, session, "bash", map[string]any{}, "invalid_arguments")
 	})
 
 	t.Run("exec", func(t *testing.T) {

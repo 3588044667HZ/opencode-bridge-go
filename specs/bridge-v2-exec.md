@@ -1,6 +1,6 @@
 # Bridge v2 Exec MVP（Go 实施规格）
 
-- 状态：Implemented（MVP）
+- 状态：Implemented（MVP；由 `bridge-v3` 扩展，保留为 v2 历史契约）
 - 契约版本：`bridge-v2`
 - 日期：2026-12-04
 - 输入请求：`F:\opencode-laptop-bridge\specs\requests\opencode-shell-parity.md`

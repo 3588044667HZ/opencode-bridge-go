@@ -3,8 +3,8 @@ package bridge
 import "fmt"
 
 const (
-	APIVersion      = 2
-	ContractVersion = "bridge-v2"
+	APIVersion      = 3
+	ContractVersion = "bridge-v3"
 )
 
 type State string
@@ -201,6 +201,7 @@ type FileServiceErrorEvent struct {
 }
 
 var expectedToolNames = []string{
+	"bash",
 	"capture_screenshot",
 	"delete_staged_file",
 	"exec",

@@ -30,6 +30,7 @@ type readOutputArgs struct {
 }
 
 func Register(server *mcp.Server, service *execsvc.Service) {
+	registerBash(server, service)
 	server.AddTool(execTool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var args execArgs
 		if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {

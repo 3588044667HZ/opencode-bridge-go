@@ -2,7 +2,7 @@
 
 Go backend for the OpenCode laptop bridge.
 
-- Behavior contract: `specs/bridge-behavior-freeze-v1.md` (v1 tools) and `specs/bridge-v2-exec.md` (v2 exec)
+- Behavior contract: `specs/bridge-behavior-freeze-v1.md` (v1 tools), `specs/bridge-v2-exec.md` (v2 exec), and `specs/bridge-v3-bash.md` (v3 bash)
 - Object API: `specs/bridge-object-api.md`
 
 ## Build
@@ -52,7 +52,7 @@ executable bits and starts the bridge. Alternatively run
 ## Binaries
 
 - `process-backend.exe`: MCP stdio server exposing the five process tools. Reads `BRIDGE_WORKSPACE` and `BRIDGE_SHELL`.
-- `go-bridge.exe`: MCP Streamable HTTP server exposing all 17 bridge tools: process, `exec`, `read_output`, workspace files, staging, system info, clipboard, and screenshot. Also serves the optional HTTP file service.
+- `go-bridge.exe`: MCP Streamable HTTP server exposing all 18 bridge tools: process, `bash`, `exec`, `read_output`, workspace files, staging, system info, clipboard, and screenshot. Also serves the optional HTTP file service.
 
 ## Run
 
@@ -80,7 +80,7 @@ if err := instance.Start(ctx); err != nil {
 defer instance.Stop(context.Background())
 ```
 
-`Start`, `Stop`, `Health`, `Diagnostics`, `Addresses`, `WaitForReady`, `ShellSummary`, and `On` follow `specs/bridge-object-api.md`; bridge-v2 adds the `Outputs` config block and 17 expected tools.
+`Start`, `Stop`, `Health`, `Diagnostics`, `Addresses`, `WaitForReady`, `ShellSummary`, and `On` follow `specs/bridge-object-api.md`; bridge-v2 adds the `Outputs` config block, and bridge-v3 exposes 18 expected tools with `bash` as the normal shell entry point.
 
 ## Configuration
 
@@ -117,6 +117,16 @@ Endpoints:
 
 Screenshots are saved under `<data>/screenshots` with 7-day retention and are inlined up to 4 MiB. Clipboard and screenshot tools depend on the host session; use `get_system_info` to inspect the detected backends before calling them.
 
+## Bash (v3)
+
+`bash` is the normal shell tool and intentionally mirrors OpenCode's local shell interface: `command`, `timeout` (milliseconds, default 120000), and `workdir`. It runs one fresh synchronous process, merges stdout/stderr, and returns plain text with the tail preview (2000 lines / 51200 bytes). Truncated output points to `read_output(outputId)` for the complete log. Timeout and cancellation kill the process tree.
+
+```json
+{"command": "make test", "workdir": "project", "timeout": 600000}
+```
+
+`exec` remains available for advanced use: explicit `shell`, `env`, `stdin`, JSON-structured results, and separate stdout/stderr previews.
+
 ## Exec (v2)
 
 `exec` runs one command and returns `exitCode`, `signal`, `terminationReason`, `timedOut`, `cancelled`, merged output, and an `outputId` for the complete log. Non-zero exits are normal results, not tool errors.
@@ -145,4 +155,4 @@ Both services bind `127.0.0.1` by default. Setting `BRIDGE_HOST=0.0.0.0` enables
 
 - `deploy/tailscale.md`: Tailscale Serve routing, ACLs, and verification.
 - `deploy/security.md`: trust boundary, token handling, file service, and desktop capabilities.
-- `opencode.example.json`: recommended permissions for the 17 `laptop_*` tools.
+- `opencode.example.json`: recommended permissions for the 18 `laptop_*` tools.

@@ -2,10 +2,10 @@
 
 ## Trust boundary
 
-The MCP token is equivalent to an interactive login as the bridge user. The 17
+The MCP token is equivalent to an interactive login as the bridge user. The 18
 tools can run arbitrary commands, read and write workspace files, and access the
-bridge desktop. The workspace file tools are not a sandbox; `exec` and `start_process` can
-read any file the user can read.
+bridge desktop. The workspace file tools are not a sandbox; `bash`, `exec`, and
+`start_process` can read any file the user can read.
 
 ## Tokens
 
@@ -14,9 +14,9 @@ read any file the user can read.
   It must be different from the MCP token.
 - Tokens are accepted only as Bearer credentials. MCP and file tokens are not
   interchangeable.
-- Tokens are removed from the environment of bridged shells, exec commands,
-  clipboard commands, and screenshot commands. `exec` rejects attempts to set
-  protected token variables through its `env` argument.
+- Tokens are removed from the environment of bridged shells, `bash`/`exec`
+  commands, clipboard commands, and screenshot commands. `exec` rejects attempts
+  to set protected token variables through its `env` argument.
 - Tokens must not appear in logs, diagnostics, health output, or `get_system_info`.
 - Keep `.env` private. Do not commit it; `.token` is also ignored by `.gitignore`.
 
@@ -48,9 +48,9 @@ read any file the user can read.
 - If the workspace contains the data directory, the bridge logs a warning
   because staging and screenshots may become readable through the file tools.
 - Screenshots are stored under `<data>/screenshots` and retained for 7 days.
-- `exec` output is stored under `<data>/outputs` with a 24-hour default
-  retention and a 1 GiB default quota. Output may contain secrets; it is
-  readable only by the bridge user and is not exposed through the HTTP file
+- `bash` and `exec` output is stored under `<data>/outputs` with a 24-hour
+  default retention and a 1 GiB default quota. Output may contain secrets; it
+  is readable only by the bridge user and is not exposed through the HTTP file
   service. Use `read_output` by `outputId` to retrieve it.
 
 ## Desktop capabilities

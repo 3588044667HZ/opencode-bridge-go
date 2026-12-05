@@ -13,7 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-var implementedExecTools = []string{"exec", "read_output"}
+var implementedExecTools = []string{"bash", "exec", "read_output"}
 
 func TestExecToolSurfaceMatchesSnapshot(t *testing.T) {
 	snapshot := loadToolSnapshot(t)
@@ -62,7 +62,7 @@ func loadToolSnapshot(t *testing.T) map[string]map[string]any {
 	if !ok {
 		t.Fatal("cannot locate snapshot test source")
 	}
-	path := filepath.Join(filepath.Dir(file), "..", "..", "specs", "bridge-tools-v2.snapshot.json")
+	path := filepath.Join(filepath.Dir(file), "..", "..", "specs", "bridge-tools-v3.snapshot.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func loadToolSnapshot(t *testing.T) map[string]map[string]any {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		t.Fatal(err)
 	}
-	if raw.ContractVersion != "bridge-v2" {
+	if raw.ContractVersion != "bridge-v3" {
 		t.Fatalf("unexpected contract version %q", raw.ContractVersion)
 	}
 	tools := make(map[string]map[string]any, len(raw.Tools))

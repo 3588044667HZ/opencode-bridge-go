@@ -178,7 +178,7 @@ func (b *Bridge) startResources(ctx context.Context, cfg Config, secrets Secrets
 	}, screenshotService.Capability(), clipboardService.Capability())
 	res.system = systemService
 
-	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "go-bridge", Version: "0.2.0"}, nil)
+	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "go-bridge", Version: "0.3.0"}, nil)
 	processmcp.Register(mcpServer, manager)
 	execmcp.Register(mcpServer, execService)
 	filesmcp.Register(mcpServer, fileService)

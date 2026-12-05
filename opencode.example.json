@@ -1,5 +1,6 @@
 {
   "permission": {
+    "laptop_bash": "ask",
     "laptop_exec": "ask",
     "laptop_read_output": "allow",
     "laptop_start_process": "ask",
