@@ -8,6 +8,7 @@ const (
 	DefaultMaxConcurrency = 8
 	DefaultInlineBytes    = 51200
 	DefaultInlineLines    = 2000
+	DefaultMaxOutputBytes = int64(256 * 1024 * 1024)
 	DefaultReadBytes      = 65536
 	MaxReadBytes          = 1024 * 1024
 	MaxStdinBytes         = 1024 * 1024
@@ -26,6 +27,7 @@ type Config struct {
 	MaxConcurrency int
 	InlineMaxBytes int
 	InlineMaxLines int
+	MaxOutputBytes int64
 }
 
 func DefaultConfig() Config {
@@ -35,6 +37,7 @@ func DefaultConfig() Config {
 		MaxConcurrency: DefaultMaxConcurrency,
 		InlineMaxBytes: DefaultInlineBytes,
 		InlineMaxLines: DefaultInlineLines,
+		MaxOutputBytes: DefaultMaxOutputBytes,
 	}
 }
 
@@ -57,7 +60,15 @@ type Result struct {
 	Cwd               string  `json:"cwd"`
 	Shell             string  `json:"shell"`
 	Output            string  `json:"output"`
+	Stdout            string  `json:"stdout"`
+	Stderr            string  `json:"stderr"`
 	OutputBytes       int64   `json:"outputBytes"`
+	StdoutBytes       int64   `json:"stdoutBytes"`
+	StderrBytes       int64   `json:"stderrBytes"`
+	StdoutTruncated   bool    `json:"stdoutTruncated"`
+	StderrTruncated   bool    `json:"stderrTruncated"`
+	StdoutBinary      bool    `json:"stdoutBinary"`
+	StderrBinary      bool    `json:"stderrBinary"`
 	ReturnedBytes     int     `json:"returnedBytes"`
 	Truncated         bool    `json:"truncated"`
 	Binary            bool    `json:"binary"`

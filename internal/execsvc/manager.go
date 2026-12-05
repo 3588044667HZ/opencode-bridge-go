@@ -47,6 +47,9 @@ func New(cfg Config) (*Service, error) {
 	if cfg.InlineMaxLines <= 0 {
 		cfg.InlineMaxLines = defaults.InlineMaxLines
 	}
+	if cfg.MaxOutputBytes <= 0 {
+		cfg.MaxOutputBytes = defaults.MaxOutputBytes
+	}
 	if strings.TrimSpace(cfg.Workspace) == "" {
 		return nil, NewError("invalid_config", "workspace is required")
 	}
@@ -195,19 +198,23 @@ func (s *Service) Start(ctx context.Context, opts StartOptions) (*Result, error)
 	_ = stdoutWrite.Close()
 	_ = stderrWrite.Close()
 	limitCh := make(chan struct{}, 1)
-	writer := newQuotaWriter(output.File, s.outputs, func() {
+	writer := newQuotaWriter(output.File, s.outputs, s.cfg.MaxOutputBytes, func() {
 		select {
 		case limitCh <- struct{}{}:
 		default:
 		}
 	})
+	stdoutCapture := newStreamPreview(s.cfg.InlineMaxBytes, s.cfg.InlineMaxLines)
+	stderrCapture := newStreamPreview(s.cfg.InlineMaxBytes, s.cfg.InlineMaxLines)
+	stdoutWriter := &captureWriter{base: writer, preview: stdoutCapture}
+	stderrWriter := &captureWriter{base: writer, preview: stderrCapture}
 	var copyWG sync.WaitGroup
 	var copyErr error
 	var copyMu sync.Mutex
-	copyPipe := func(reader *os.File) {
+	copyPipe := func(reader *os.File, target io.Writer) {
 		defer copyWG.Done()
 		defer reader.Close()
-		if _, err := io.Copy(writer, reader); err != nil {
+		if _, err := io.Copy(target, reader); err != nil {
 			copyMu.Lock()
 			if copyErr == nil {
 				copyErr = err
@@ -216,8 +223,8 @@ func (s *Service) Start(ctx context.Context, opts StartOptions) (*Result, error)
 		}
 	}
 	copyWG.Add(2)
-	go copyPipe(stdoutRead)
-	go copyPipe(stderrRead)
+	go copyPipe(stdoutRead, stdoutWriter)
+	go copyPipe(stderrRead, stderrWriter)
 	if stdinPipe != nil {
 		go func() {
 			_, _ = io.WriteString(stdinPipe, opts.Stdin)
@@ -299,6 +306,8 @@ func (s *Service) Start(ctx context.Context, opts StartOptions) (*Result, error)
 		cleanupFailure()
 		return nil, err
 	}
+	stdoutText, stdoutBytes, stdoutTruncated, stdoutBinary := stdoutCapture.Finish()
+	stderrText, stderrBytes, stderrTruncated, stderrBinary := stderrCapture.Finish()
 	exitCode, signal := processExitStatus(cmd.ProcessState)
 	if timedOut || cancelled {
 		exitCode = nil
@@ -326,7 +335,15 @@ func (s *Service) Start(ctx context.Context, opts StartOptions) (*Result, error)
 		Cwd:               workdir,
 		Shell:             shell.Path,
 		Output:            text,
+		Stdout:            stdoutText,
+		Stderr:            stderrText,
 		OutputBytes:       total,
+		StdoutBytes:       stdoutBytes,
+		StderrBytes:       stderrBytes,
+		StdoutTruncated:   stdoutTruncated,
+		StderrTruncated:   stderrTruncated,
+		StdoutBinary:      stdoutBinary,
+		StderrBinary:      stderrBinary,
 		ReturnedBytes:     len(text),
 		Truncated:         truncated,
 		Binary:            binary,

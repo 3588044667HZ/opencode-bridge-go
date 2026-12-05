@@ -59,6 +59,33 @@ func Register(server *mcp.Server, service *execsvc.Service) {
 		if args.Stdin != nil {
 			options.Stdin = *args.Stdin
 		}
+		if token := req.Params.GetProgressToken(); token != nil && req.Session != nil {
+			progressCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			started := time.Now()
+			total := timeoutMS
+			go func() {
+				ticker := time.NewTicker(time.Second)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-progressCtx.Done():
+						return
+					case <-ticker.C:
+						progress := float64(time.Since(started).Milliseconds())
+						if progress > total {
+							progress = total
+						}
+						_ = req.Session.NotifyProgress(progressCtx, &mcp.ProgressNotificationParams{
+							ProgressToken: token,
+							Progress:      progress,
+							Total:         total,
+							Message:       "exec running",
+						})
+					}
+				}
+			}()
+		}
 		result, err := service.Start(ctx, options)
 		if err != nil {
 			return errorResult("exec", err), nil

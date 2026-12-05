@@ -126,6 +126,7 @@ func (b *Bridge) startResources(ctx context.Context, cfg Config, secrets Secrets
 		OutputDir:      cfg.Outputs.Dir,
 		Retention:      time.Duration(cfg.Outputs.RetentionHours) * time.Hour,
 		QuotaBytes:     cfg.Outputs.QuotaBytes,
+		MaxOutputBytes: cfg.Outputs.MaxOutputBytes,
 		MaxConcurrency: cfg.Outputs.MaxConcurrency,
 	})
 	if err != nil {

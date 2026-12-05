@@ -93,7 +93,15 @@ v2 暴露 17 个原始工具。`start_process` 等 v1 session 工具继续可用
   "cwd": "H:\\go-bridge\\data\\workspace",
   "shell": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
   "output": "...",
+  "stdout": "...",
+  "stderr": "...",
   "outputBytes": 123456,
+  "stdoutBytes": 100000,
+  "stderrBytes": 23456,
+  "stdoutTruncated": false,
+  "stderrTruncated": false,
+  "stdoutBinary": false,
+  "stderrBinary": false,
   "returnedBytes": 51200,
   "truncated": true,
   "binary": false,
@@ -113,7 +121,11 @@ v2 暴露 17 个原始工具。`start_process` 等 v1 session 工具继续可用
 - `durationMs`：从启动到进程树处理完成的毫秒数。
 - `cwd`：实际使用的绝对工作目录；`shell`：实际使用的 shell 绝对路径。
 - `output`：stdout/stderr 合并后的内联预览。最多 51200 字节或 2000 行（先到者为准）；超限时追加明确截断标记。
+- `stdout` / `stderr`：分离的内联预览；各自同样限制 51200 字节或 2000 行，不追加合并标记。
 - `outputBytes`：完整原始输出字节数；`returnedBytes`：`output` 的 UTF-8 字节数（含截断标记）。
+- `stdoutBytes` / `stderrBytes`：各流完整原始字节数；正常情况下两者之和等于 `outputBytes`。
+- `stdoutTruncated` / `stderrTruncated`：对应流内联是否截断。
+- `stdoutBinary` / `stderrBinary`：对应流含 NUL 或无效 UTF-8 时为 true；此时该流预览为空字符串。
 - `truncated`：内联是否截断；完整内容始终在输出文件中。
 - `binary`：输出含 NUL 或不是有效 UTF-8 时为 true；此时 `output` 为空字符串，`encoding` 为 `binary`。
 - `encoding`：`utf-8` 或 `binary`。
@@ -191,6 +203,7 @@ JSON 文本 + `structuredContent`：
 | `spawn_failed` | 无法启动 shell/进程 |
 | `output_unavailable` | 输出文件创建/读取/写入失败 |
 | `output_quota_exceeded` | 输出目录配额不足 |
+| `output_too_large` | 单命令输出超过 `BRIDGE_EXEC_MAX_OUTPUT_BYTES` |
 | `concurrency_limit` | 并发 exec 达到上限；retryable=true |
 | `cancelled` | 请求在进程启动前已被取消 |
 | `process_backend_unavailable` | 进程后端已关闭 |
@@ -204,6 +217,7 @@ JSON 文本 + `structuredContent`：
 - 保留期：`BRIDGE_OUTPUT_RETENTION_HOURS`，默认 24 小时。
 - 配额：`BRIDGE_OUTPUT_QUOTA_BYTES`，默认 1 GiB；启动时和每小时 best-effort 清理过期文件。
 - 配额是运行中硬上限：写入前按增量预留；超出时终止进程、删除本次部分输出并返回 `output_quota_exceeded`。
+- 单命令上限：`BRIDGE_EXEC_MAX_OUTPUT_BYTES`，默认 256 MiB；超出时终止进程、删除部分输出并返回 `output_too_large`。
 - 新建输出前先清理过期文件；清理后仍超配额返回 `output_quota_exceeded`。
 - 输出目录不暴露给 HTTP 文件服务；`read_output` 只能按 ID 读取。
 
@@ -244,6 +258,7 @@ JSON 文本 + `structuredContent`：
 | `BRIDGE_OUTPUT_RETENTION_HOURS` | `24` | 整数 1..8760 |
 | `BRIDGE_OUTPUT_QUOTA_BYTES` | `1073741824` | 正整数；运行中硬上限 |
 | `BRIDGE_EXEC_MAX_CONCURRENCY` | `8` | 整数 1..64 |
+| `BRIDGE_EXEC_MAX_OUTPUT_BYTES` | `268435456` | 正整数；单命令输出硬上限 |
 | `BRIDGE_WATCHDOG_INTERVAL_SECONDS` | `30` | 整数 0..3600；0 禁用 |
 
 `get_system_info.paths` 追加 `outputs` 字段（加法变化）。
@@ -256,6 +271,9 @@ JSON 文本 + `structuredContent`：
 - 超时：`timedOut=true`，进程树在 3 秒内消失。
 - 取消：请求 context 取消后进程树消失，`cancelled=true`。
 - 大输出：内联截断、`outputId` 完整可取回、无前缀丢失。
+- 分离流：`stdout`/`stderr` 预览与字节数正确，合并 `output` 仍包含两路内容。
+- 单命令上限：超过 `BRIDGE_EXEC_MAX_OUTPUT_BYTES` 返回 `output_too_large`，部分输出被清理。
+- 进度：请求带 progressToken 时，长命令每秒收到递增的 progress 通知（progress/total 为毫秒）。
 - NUL/二进制：`binary=true`，`read_output` 返回 base64。
 - UTF-8：PowerShell/cmd/git-bash/POSIX 常见中文输出往返。
 - workdir：相对/绝对、空格/中文/单引号路径；不存在返回 `workdir_not_found`。
@@ -271,4 +289,4 @@ JSON 文本 + `structuredContent`：
 
 - 更多保留策略与按客户端配额。
 - PTY/session 增强、stdio 模式。
-- 按需增加 stdout/stderr 分离字段。
+- 如需要，为 `read_output` 增加分开的 stdout/stderr 日志文件。

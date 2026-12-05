@@ -366,6 +366,57 @@ func TestExecHardQuotaDuringRun(t *testing.T) {
 		t.Fatalf("quota-failed output was not removed: %v", entries)
 	}
 }
+func streamCommand() string {
+	if runtime.GOOS == "windows" {
+		return `Write-Output out-line; [Console]::Error.WriteLine("err-line")`
+	}
+	return "echo out-line; echo err-line >&2"
+}
+
+func TestExecSeparateStreams(t *testing.T) {
+	service := testService(t, nil)
+	result, err := service.Start(context.Background(), StartOptions{
+		Command: streamCommand(),
+		Timeout: 10 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Stdout, "out-line") || strings.Contains(result.Stdout, "err-line") {
+		t.Fatalf("unexpected stdout: %q", result.Stdout)
+	}
+	if !strings.Contains(result.Stderr, "err-line") || strings.Contains(result.Stderr, "out-line") {
+		t.Fatalf("unexpected stderr: %q", result.Stderr)
+	}
+	if !strings.Contains(result.Output, "out-line") || !strings.Contains(result.Output, "err-line") {
+		t.Fatalf("merged output missing lines: %q", result.Output)
+	}
+	if result.StdoutBytes <= 0 || result.StderrBytes <= 0 || result.StdoutBytes+result.StderrBytes != result.OutputBytes {
+		t.Fatalf("unexpected byte counts: %#v", result)
+	}
+	if result.StdoutTruncated || result.StderrTruncated || result.StdoutBinary || result.StderrBinary {
+		t.Fatalf("unexpected stream flags: %#v", result)
+	}
+}
+
+func TestExecPerCommandOutputCap(t *testing.T) {
+	service := testService(t, func(cfg *Config) { cfg.MaxOutputBytes = 5000 })
+	_, err := service.Start(context.Background(), StartOptions{
+		Command: largeCommand(200000),
+		Timeout: 15 * time.Second,
+	})
+	requireExecCode(t, err, "output_too_large")
+	if usage := service.outputs.Usage(); usage != 0 {
+		t.Fatalf("expected usage release, got %d", usage)
+	}
+	entries, readErr := os.ReadDir(service.cfg.OutputDir)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("capped output was not removed: %v", entries)
+	}
+}
 func TestExecEnvAndStdin(t *testing.T) {
 	service := testService(t, func(cfg *Config) {
 		cfg.Env = append(cfg.Env, "LAPTOP_MCP_TOKEN=secret-token", "BRIDGE_FILES_TOKEN=secret-files-token")

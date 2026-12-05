@@ -976,6 +976,7 @@ func TestBridgeValidation(t *testing.T) {
 		{"outputs quota", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Outputs.QuotaBytes = -1 }},
 		{"outputs concurrency", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Outputs.MaxConcurrency = 65 }},
 		{"watchdog interval", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Watchdog.IntervalSeconds = 3601 }},
+		{"outputs max output", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Outputs.MaxOutputBytes = -1 }},
 		{"screenshot", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Screenshot.Backend = "magic" }},
 		{"shell", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Shell.Default = "definitely-not-a-shell" }},
 		{"mcp token", bridge.CodeInvalidSecret, func(_ *bridge.Config, secrets *bridge.Secrets) { secrets.MCPToken = "" }},

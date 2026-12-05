@@ -88,7 +88,7 @@ func loadToolSnapshot(t *testing.T) map[string]map[string]any {
 	return tools
 }
 
-func newTestSession(t *testing.T) *mcp.ClientSession {
+func newTestSession(t *testing.T, options ...*mcp.ClientOptions) *mcp.ClientSession {
 	t.Helper()
 	service := newTestService(t)
 	server := mcp.NewServer(&mcp.Implementation{Name: "exec-test", Version: "0"}, nil)
@@ -100,7 +100,11 @@ func newTestSession(t *testing.T) *mcp.ClientSession {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "exec-client", Version: "0"}, nil)
+	var clientOptions *mcp.ClientOptions
+	if len(options) > 0 {
+		clientOptions = options[0]
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "exec-client", Version: "0"}, clientOptions)
 	clientSession, err := client.Connect(ctx, clientTransport, nil)
 	if err != nil {
 		t.Fatal(err)

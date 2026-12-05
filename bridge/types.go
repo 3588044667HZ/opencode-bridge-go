@@ -75,6 +75,7 @@ type OutputsConfig struct {
 	Dir            string `json:"dir"`
 	RetentionHours int    `json:"retentionHours"`
 	QuotaBytes     int64  `json:"quotaBytes"`
+	MaxOutputBytes int64  `json:"maxOutputBytes"`
 	MaxConcurrency int    `json:"maxConcurrency"`
 }
 

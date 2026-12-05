@@ -495,6 +495,12 @@ func normalizeConfig(cfg Config, secrets Secrets) (Config, *BridgeError) {
 	if cfg.Outputs.QuotaBytes < 1 {
 		return Config{}, newBridgeError(CodeInvalidConfig, "config.outputs.quotaBytes must be positive")
 	}
+	if cfg.Outputs.MaxOutputBytes == 0 {
+		cfg.Outputs.MaxOutputBytes = 256 * 1024 * 1024
+	}
+	if cfg.Outputs.MaxOutputBytes < 1 {
+		return Config{}, newBridgeError(CodeInvalidConfig, "config.outputs.maxOutputBytes must be positive")
+	}
 	if cfg.Outputs.MaxConcurrency == 0 {
 		cfg.Outputs.MaxConcurrency = 8
 	}

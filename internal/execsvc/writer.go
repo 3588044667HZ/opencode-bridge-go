@@ -7,16 +7,18 @@ import (
 )
 
 type quotaWriter struct {
-	mu      sync.Mutex
-	file    *os.File
-	store   *outputStore
-	onLimit func()
-	err     error
-	limit   error
+	mu       sync.Mutex
+	file     *os.File
+	store    *outputStore
+	maxBytes int64
+	written  int64
+	onLimit  func()
+	err      error
+	limit    error
 }
 
-func newQuotaWriter(file *os.File, store *outputStore, onLimit func()) *quotaWriter {
-	return &quotaWriter{file: file, store: store, onLimit: onLimit}
+func newQuotaWriter(file *os.File, store *outputStore, maxBytes int64, onLimit func()) *quotaWriter {
+	return &quotaWriter{file: file, store: store, maxBytes: maxBytes, onLimit: onLimit}
 }
 
 func (w *quotaWriter) Write(p []byte) (int, error) {
@@ -27,6 +29,15 @@ func (w *quotaWriter) Write(p []byte) (int, error) {
 	}
 	if len(p) == 0 {
 		return 0, nil
+	}
+	if w.maxBytes > 0 && w.written+int64(len(p)) > w.maxBytes {
+		err := NewError("output_too_large", "exec output exceeds the %d byte per-command limit", w.maxBytes)
+		w.err = err
+		w.limit = err
+		if w.onLimit != nil {
+			w.onLimit()
+		}
+		return 0, err
 	}
 	if err := w.store.Reserve(int64(len(p))); err != nil {
 		w.err = err
@@ -47,6 +58,7 @@ func (w *quotaWriter) Write(p []byte) (int, error) {
 		w.err = io.ErrShortWrite
 		return written, io.ErrShortWrite
 	}
+	w.written += int64(written)
 	return written, nil
 }
 

@@ -104,6 +104,7 @@ Copy `.env.example` to `.env` and set `LAPTOP_MCP_TOKEN`. Uncomment
 | `BRIDGE_OUTPUT_RETENTION_HOURS` | `24` | Output retention, 1..8760 hours |
 | `BRIDGE_OUTPUT_QUOTA_BYTES` | `1073741824` | Output directory quota |
 | `BRIDGE_EXEC_MAX_CONCURRENCY` | `8` | Concurrent `exec` limit, 1..64 |
+| `BRIDGE_EXEC_MAX_OUTPUT_BYTES` | `268435456` | Per-command output limit; exceeding it terminates the command |
 | `BRIDGE_WATCHDOG_INTERVAL_SECONDS` | `30` | Readiness watchdog interval; `0` disables, max 3600 |
 
 Endpoints:
@@ -127,7 +128,9 @@ Screenshots are saved under `<data>/screenshots` with 7-day retention and are in
 - `workdir` defaults to `BRIDGE_WORKSPACE`; relative paths resolve against it and must already exist.
 - `env` overrides are merged into a token-cleaned environment; protected token names are rejected. `stdin` is UTF-8 and limited to 1 MiB.
 - Full output is written to `<data>/outputs/<outputId>.log` and expires after 24 hours by default. Inline output is capped at 51200 bytes/2000 lines.
-- Output quota is enforced while the command runs; exceeding `BRIDGE_OUTPUT_QUOTA_BYTES` terminates the process and returns `output_quota_exceeded`.
+- Output quota is enforced while the command runs; exceeding `BRIDGE_OUTPUT_QUOTA_BYTES` terminates the process and returns `output_quota_exceeded`. Exceeding `BRIDGE_EXEC_MAX_OUTPUT_BYTES` returns `output_too_large`.
+- Results include separate `stdout`/`stderr` previews plus `stdoutBytes`/`stderrBytes` and truncation/binary flags; `output` and the full log remain merged.
+- If the client supplies an MCP progress token, `exec` sends progress notifications about once per second (elapsed ms / timeout ms).
 - `exec` is not a background launcher: it reaps the process tree when the call ends. Use the v1 `start_process` session tools for long-lived background work.
 - Use `read_output` with `outputId` (`offsetBytes`, `maxBytes`) to page through the full log. Binary pages use base64.
 - PowerShell/cmd output is forced to UTF-8; POSIX shells keep their native UTF-8 output.

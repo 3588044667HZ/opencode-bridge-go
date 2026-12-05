@@ -3,8 +3,10 @@ package execmcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -88,6 +90,48 @@ func TestExecTools(t *testing.T) {
 	}
 }
 
+func progressCommand() string {
+	if runtime.GOOS == "windows" {
+		return "Start-Sleep -Milliseconds 2500; Write-Output progress-done"
+	}
+	return "sleep 2.5; echo progress-done"
+}
+
+func TestExecProgressNotifications(t *testing.T) {
+	notifications := make(chan *mcp.ProgressNotificationParams, 10)
+	session := newTestSession(t, &mcp.ClientOptions{
+		ProgressNotificationHandler: func(_ context.Context, req *mcp.ProgressNotificationClientRequest) {
+			select {
+			case notifications <- req.Params:
+			default:
+			}
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "exec",
+		Arguments: map[string]any{
+			"command":    progressCommand(),
+			"timeout_ms": 10000,
+		},
+		Meta: mcp.Meta{"progressToken": "progress-test"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatalf("exec failed: %s", toolText(t, result))
+	}
+	select {
+	case params := <-notifications:
+		if fmt.Sprint(params.ProgressToken) != "progress-test" || params.Progress <= 0 || params.Total <= 0 {
+			t.Fatalf("unexpected progress: %#v", params)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no progress notification received")
+	}
+}
 func TestExecToolErrors(t *testing.T) {
 	session := newTestSession(t)
 	cases := []struct {

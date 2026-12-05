@@ -52,6 +52,7 @@ func main() {
 				Dir:            cfg.OutputDir,
 				RetentionHours: cfg.OutputRetention,
 				QuotaBytes:     cfg.OutputQuotaBytes,
+				MaxOutputBytes: cfg.ExecMaxOutputBytes,
 				MaxConcurrency: cfg.ExecMaxConcurrency,
 			},
 			Watchdog:   bridge.WatchdogConfig{IntervalSeconds: cfg.WatchdogInterval},
