@@ -1,11 +1,11 @@
 # Tailscale deployment
 
-The bridge binds only to loopback:
+The bridge binds to `127.0.0.1` by default (`BRIDGE_HOST`):
 
 - MCP: `127.0.0.1:8765` (`/mcp`, plus unauthenticated `/healthz` and `/readyz`)
 - Files: `127.0.0.1:8766` (`/files`, only when `BRIDGE_FILES_TOKEN` is set)
 
-Do not change the bind address, add port forwarding, or enable Tailscale Funnel.
+Keep the default loopback bind for Tailscale Serve. If you opt into `BRIDGE_HOST=0.0.0.0` for LAN access, you bypass the Tailscale-only boundary; use a trusted network and firewall. Do not add port forwarding or enable Tailscale Funnel.
 
 ## Recommended: separate HTTPS ports
 

@@ -36,13 +36,13 @@ func main() {
 			DataDir:   cfg.DataDir,
 			Workspace: cfg.Workspace,
 			MCP: bridge.MCPConfig{
-				Host: bridgecfg.FilesHost,
+				Host: cfg.Host,
 				Port: cfg.MCPPort,
 				Path: "/mcp",
 			},
 			Files: bridge.FilesConfig{
 				Enabled:           cfg.FilesEnabled,
-				Host:              bridgecfg.FilesHost,
+				Host:              cfg.Host,
 				Port:              cfg.FilesPort,
 				Path:              bridgecfg.FilesPath,
 				MaxFileBytes:      cfg.MaxFileBytes,

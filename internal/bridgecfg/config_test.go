@@ -36,6 +36,12 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.ScreenshotBackend != "auto" {
 		t.Fatalf("unexpected screenshot backend: %s", cfg.ScreenshotBackend)
 	}
+	if cfg.Host != DefaultHost {
+		t.Fatalf("unexpected host: %s", cfg.Host)
+	}
+	if cfg.MCPAddr() != "127.0.0.1:8765" {
+		t.Fatalf("unexpected MCP addr: %s", cfg.MCPAddr())
+	}
 	if cfg.OutputDir != filepath.Join(root, "data", "outputs") {
 		t.Fatalf("unexpected output dir: %s", cfg.OutputDir)
 	}
@@ -56,6 +62,19 @@ func TestLoadDefaults(t *testing.T) {
 	}
 }
 
+func TestLoadWildcardHost(t *testing.T) {
+	root := t.TempDir()
+	cfg, _, err := loadWith(t, root, map[string]string{
+		"LAPTOP_MCP_TOKEN": "mcp",
+		"BRIDGE_HOST":      "0.0.0.0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Host != "0.0.0.0" || cfg.MCPAddr() != "0.0.0.0:8765" || cfg.FilesAddr() != "0.0.0.0:8766" {
+		t.Fatalf("unexpected wildcard host config: %#v", cfg)
+	}
+}
 func TestLoadRelativePaths(t *testing.T) {
 	root := t.TempDir()
 	cfg, _, err := loadWith(t, root, map[string]string{
@@ -84,6 +103,7 @@ func TestLoadErrors(t *testing.T) {
 		part   string
 	}{
 		{"missing token", map[string]string{}, "LAPTOP_MCP_TOKEN"},
+		{"invalid host", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_HOST": "not-an-ip"}, "BRIDGE_HOST"},
 		{"same ports", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_PORT": "9000", "BRIDGE_FILES_PORT": "9000"}, "BRIDGE_FILES_PORT"},
 		{"invalid mcp port", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_PORT": "0"}, "BRIDGE_PORT"},
 		{"invalid files port", map[string]string{"LAPTOP_MCP_TOKEN": "mcp", "BRIDGE_FILES_PORT": "abc"}, "BRIDGE_FILES_PORT"},

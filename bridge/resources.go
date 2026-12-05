@@ -197,7 +197,10 @@ func (b *Bridge) startResources(ctx context.Context, cfg Config, secrets Secrets
 	mcpURL := fmt.Sprintf("http://%s:%d%s", cfg.MCP.Host, mcpPort, cfg.MCP.Path)
 	streamable := mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return mcpServer },
-		&mcp.StreamableHTTPOptions{SessionTimeout: 30 * time.Minute},
+		&mcp.StreamableHTTPOptions{
+			SessionTimeout:             30 * time.Minute,
+			DisableLocalhostProtection: !isLoopbackBind(cfg.MCP.Host),
+		},
 	)
 	mux := http.NewServeMux()
 	mux.Handle(cfg.MCP.Path, bearerAuth(streamable, secrets.MCPToken))

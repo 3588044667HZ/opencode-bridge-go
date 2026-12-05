@@ -2,9 +2,11 @@ package sysinfo
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 
 	"go-bridge/internal/clipboard"
 	"go-bridge/internal/screenshot"
@@ -145,7 +147,7 @@ func (s *System) Get() (*Info, error) {
 		},
 		FileService: FileServiceInfo{
 			Enabled: s.cfg.FilesEnabled,
-			Host:    s.cfg.FilesHost,
+			Host:    displayHost(s.cfg.FilesHost),
 			Port:    s.cfg.FilesPort,
 		},
 		Capabilities: CapabilitiesInfo{
@@ -154,10 +156,20 @@ func (s *System) Get() (*Info, error) {
 		},
 	}
 	if s.cfg.FilesEnabled {
-		baseURL := fmt.Sprintf("http://%s:%d%s", s.cfg.FilesHost, s.cfg.FilesPort, s.cfg.FilesPath)
+		baseURL := "http://" + net.JoinHostPort(displayHost(s.cfg.FilesHost), strconv.Itoa(s.cfg.FilesPort)) + s.cfg.FilesPath
 		info.FileService.BaseURL = &baseURL
 	}
 	return info, nil
+}
+
+func displayHost(host string) string {
+	if host != "0.0.0.0" && host != "::" {
+		return host
+	}
+	if name, err := os.Hostname(); err == nil && name != "" {
+		return name
+	}
+	return "127.0.0.1"
 }
 
 func absolutePath(path string) string {

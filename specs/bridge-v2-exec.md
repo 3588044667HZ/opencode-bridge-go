@@ -245,6 +245,7 @@ JSON 文本 + `structuredContent`：
 - 继承环境先移除 `LAPTOP_MCP_TOKEN`、`BRIDGE_FILES_TOKEN`、`SUPERGATEWAY_API_KEY`、`SUPERGATEWAY_API_KEY_FILE`。
 - 请求 `env` 中同名 token 变量（Windows 大小写不敏感）一律拒绝为 `invalid_arguments`。
 - 不记录 command、output、stdin、env 值或 token 到日志。
+- 默认仍只绑定 `127.0.0.1`；`BRIDGE_HOST=0.0.0.0` 是显式 LAN 模式，Bearer token 会在局域网明文传输，只应在可信网络中启用并配合防火墙。
 - 输出可能包含敏感信息；输出文件仅 bridge 用户可读，保留 24 小时。
 - `exec` 与 `start_process` 一样是通用 shell，不是沙箱。
 
@@ -254,6 +255,7 @@ JSON 文本 + `structuredContent`：
 
 | 变量 | 默认值 | 规则 |
 | --- | --- | --- |
+| `BRIDGE_HOST` | `127.0.0.1` | MCP 与文件服务绑定 IP；`0.0.0.0` 启用 LAN 模式 |
 | `BRIDGE_OUTPUT_DIR` | `<data>/outputs` | 相对路径相对项目根 |
 | `BRIDGE_OUTPUT_RETENTION_HOURS` | `24` | 整数 1..8760 |
 | `BRIDGE_OUTPUT_QUOTA_BYTES` | `1073741824` | 正整数；运行中硬上限 |

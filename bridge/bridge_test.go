@@ -144,8 +144,13 @@ func connectMCP(t *testing.T, instance *bridge.Bridge, token string) *mcp.Client
 	if url == nil {
 		t.Fatal("missing MCP URL")
 	}
+	return connectMCPURL(t, *url, token)
+}
+
+func connectMCPURL(t *testing.T, url, token string) *mcp.ClientSession {
+	t.Helper()
 	transport := &mcp.StreamableClientTransport{
-		Endpoint:             *url,
+		Endpoint:             url,
 		HTTPClient:           &http.Client{Transport: authTransport{token: token}},
 		DisableStandaloneSSE: true,
 	}
@@ -909,6 +914,33 @@ func parsePID(t *testing.T, text string) int {
 	return pid
 }
 
+func TestBridgeWildcardBind(t *testing.T) {
+	cfg := newTestConfig(t, true)
+	cfg.MCP.Host = "0.0.0.0"
+	cfg.Files.Host = "0.0.0.0"
+	secrets := newTestSecrets()
+	instance := newTestBridge(t, cfg, secrets, testEnv(), nil)
+	if err := instance.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	addresses := instance.Addresses()
+	if addresses == nil || addresses.MCP.Host != "0.0.0.0" || addresses.Files == nil || addresses.Files.Host != "0.0.0.0" {
+		t.Fatalf("unexpected wildcard addresses: %#v", addresses)
+	}
+	health := instance.Health(context.Background())
+	if !health.MCP.OK || health.Files.OK == nil || !*health.Files.OK {
+		t.Fatalf("wildcard health failed: %#v", health)
+	}
+	status, _, body := httpRequest(t, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/readyz", addresses.MCP.Port), "", nil, nil)
+	if status != http.StatusOK || !strings.Contains(string(body), `"ready":true`) {
+		t.Fatalf("unexpected wildcard readiness: %d %s", status, body)
+	}
+	session := connectMCPURL(t, fmt.Sprintf("http://127.0.0.1:%d/mcp", addresses.MCP.Port), secrets.MCPToken)
+	info := getSystemInfo(t, session)
+	if info.FileService.Host == "0.0.0.0" || info.FileService.BaseURL == nil || strings.Contains(*info.FileService.BaseURL, "0.0.0.0") {
+		t.Fatalf("unexpected wildcard system info: %#v", info.FileService)
+	}
+}
 func TestBridgeFilesDisabled(t *testing.T) {
 	cfg := newTestConfig(t, false)
 	secrets := newTestSecrets()
@@ -962,10 +994,10 @@ func TestBridgeValidation(t *testing.T) {
 		{"root", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Root = "relative" }},
 		{"data dir", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.DataDir = "data" }},
 		{"workspace", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Workspace = "workspace" }},
-		{"mcp host", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.MCP.Host = "0.0.0.0" }},
+		{"mcp host", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.MCP.Host = "example.com" }},
 		{"mcp path", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.MCP.Path = "/other" }},
 		{"mcp port", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.MCP.Port = 70000 }},
-		{"files host", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Files.Host = "0.0.0.0" }},
+		{"files host", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Files.Host = "example.com" }},
 		{"files path", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Files.Path = "/other" }},
 		{"files port", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.Files.Port = 70000 }},
 		{"same ports", bridge.CodeInvalidConfig, func(cfg *bridge.Config, _ *bridge.Secrets) { cfg.MCP.Port = 12345; cfg.Files.Port = 12345 }},

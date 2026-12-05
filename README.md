@@ -91,7 +91,8 @@ Copy `.env.example` to `.env` and set `LAPTOP_MCP_TOKEN`. Uncomment
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `BRIDGE_PORT` | `8765` | MCP loopback port |
+| `BRIDGE_HOST` | `127.0.0.1` | Bind IP for MCP and file service; `0.0.0.0` enables LAN access |
+| `BRIDGE_PORT` | `8765` | MCP port |
 | `BRIDGE_DATA_DIR` | `<cwd>/data` | Data root |
 | `BRIDGE_WORKSPACE` | `<data>/workspace` | File-tool root and default process workdir |
 | `BRIDGE_FILES_PORT` | `8766` | Must differ from `BRIDGE_PORT` |
@@ -109,10 +110,10 @@ Copy `.env.example` to `.env` and set `LAPTOP_MCP_TOKEN`. Uncomment
 
 Endpoints:
 
-- MCP: `http://127.0.0.1:8765/mcp`
-- Files: `http://127.0.0.1:8766/files` (only when `BRIDGE_FILES_TOKEN` is set)
-- Health: `http://127.0.0.1:8765/healthz` (gateway only)
-- Readiness: `http://127.0.0.1:8765/readyz` (checks process/exec/file service; `200` ready, `503` not ready)
+- MCP: `http://<BRIDGE_HOST>:8765/mcp` (default `127.0.0.1`)
+- Files: `http://<BRIDGE_HOST>:8766/files` (only when `BRIDGE_FILES_TOKEN` is set)
+- Health: `http://<BRIDGE_HOST>:8765/healthz` (gateway only)
+- Readiness: `http://<BRIDGE_HOST>:8765/readyz` (checks process/exec/file service; `200` ready, `503` not ready)
 
 Screenshots are saved under `<data>/screenshots` with 7-day retention and are inlined up to 4 MiB. Clipboard and screenshot tools depend on the host session; use `get_system_info` to inspect the detected backends before calling them.
 
@@ -136,7 +137,9 @@ Screenshots are saved under `<data>/screenshots` with 7-day retention and are in
 - PowerShell/cmd output is forced to UTF-8; POSIX shells keep their native UTF-8 output.
 - The watchdog checks readiness every `BRIDGE_WATCHDOG_INTERVAL_SECONDS`; a failed check emits a fatal error, stops the bridge, and lets the service manager restart it.
 
-The default workspace moved from `<cwd>/workspace` to `<cwd>/data/workspace`; set `BRIDGE_WORKSPACE` explicitly to keep another location. Both services bind loopback only and tokens never appear in logs.
+The default workspace moved from `<cwd>/workspace` to `<cwd>/data/workspace`; set `BRIDGE_WORKSPACE` explicitly to keep another location.
+
+Both services bind `127.0.0.1` by default. Setting `BRIDGE_HOST=0.0.0.0` enables LAN access; this is an explicit trust decision: MCP/file Bearer tokens travel over plaintext HTTP, so use it only on a trusted network and restrict the firewall. Tokens never appear in logs.
 
 ## Deployment
 

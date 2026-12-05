@@ -22,8 +22,11 @@ read any file the user can read.
 
 ## Network
 
-- Keep both services bound to `127.0.0.1`. Use Tailscale Serve for remote access
-  as described in `deploy/tailscale.md`.
+- Both services bind to `127.0.0.1` by default. Use Tailscale Serve for remote
+  access as described in `deploy/tailscale.md`.
+- `BRIDGE_HOST=0.0.0.0` is an explicit LAN mode. Only use it on a trusted
+  network: Bearer tokens then travel over plaintext HTTP and any host on that
+  network can attempt access. Keep the host firewall restricted.
 - Do not use Tailscale Funnel, router port forwarding, or a public reverse proxy.
 - The MCP token does not replace Tailscale ACLs; use both.
 

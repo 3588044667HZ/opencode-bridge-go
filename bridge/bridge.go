@@ -447,8 +447,8 @@ func normalizeConfig(cfg Config, secrets Secrets) (Config, *BridgeError) {
 	if cfg.MCP.Host == "" {
 		cfg.MCP.Host = "127.0.0.1"
 	}
-	if cfg.MCP.Host != "127.0.0.1" {
-		return Config{}, newBridgeError(CodeInvalidConfig, "config.mcp.host must be 127.0.0.1")
+	if net.ParseIP(cfg.MCP.Host) == nil {
+		return Config{}, newBridgeError(CodeInvalidConfig, "config.mcp.host must be an IP address")
 	}
 	if cfg.MCP.Path == "" {
 		cfg.MCP.Path = "/mcp"
@@ -462,8 +462,8 @@ func normalizeConfig(cfg Config, secrets Secrets) (Config, *BridgeError) {
 	if cfg.Files.Host == "" {
 		cfg.Files.Host = "127.0.0.1"
 	}
-	if cfg.Files.Host != "127.0.0.1" {
-		return Config{}, newBridgeError(CodeInvalidConfig, "config.files.host must be 127.0.0.1")
+	if net.ParseIP(cfg.Files.Host) == nil {
+		return Config{}, newBridgeError(CodeInvalidConfig, "config.files.host must be an IP address")
 	}
 	if cfg.Files.Path == "" {
 		cfg.Files.Path = "/files"
@@ -554,7 +554,13 @@ func dialable(ctx context.Context, address Address) bool {
 			timeout = remaining
 		}
 	}
-	conn, err := (&net.Dialer{Timeout: timeout}).DialContext(ctx, "tcp", net.JoinHostPort(address.Host, strconv.Itoa(address.Port)))
+	dialHost := address.Host
+	if dialHost == "0.0.0.0" {
+		dialHost = "127.0.0.1"
+	} else if dialHost == "::" {
+		dialHost = "::1"
+	}
+	conn, err := (&net.Dialer{Timeout: timeout}).DialContext(ctx, "tcp", net.JoinHostPort(dialHost, strconv.Itoa(address.Port)))
 	if err != nil {
 		return false
 	}

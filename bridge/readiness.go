@@ -3,10 +3,16 @@ package bridge
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"strings"
 	"time"
 )
+
+func isLoopbackBind(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
 
 type readinessChecks struct {
 	MCP         bool `json:"mcp"`

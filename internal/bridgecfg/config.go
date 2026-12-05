@@ -2,6 +2,7 @@ package bridgecfg
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,12 +19,14 @@ const (
 	DefaultExecConcurrency = 8
 	DefaultExecMaxOutput   = int64(256 * 1024 * 1024)
 	DefaultWatchdog        = 30
+	DefaultHost            = "127.0.0.1"
 	FilesHost              = "127.0.0.1"
 	FilesPath              = "/files"
 )
 
 type Config struct {
 	Root               string
+	Host               string
 	DataDir            string
 	Workspace          string
 	MCPPort            int
@@ -66,6 +69,10 @@ func Load(getenv func(string) string, root string) (Config, Secrets, error) {
 	outputDir, err := resolvePath(rootAbs, strings.TrimSpace(getenv("BRIDGE_OUTPUT_DIR")), filepath.Join(dataDir, "outputs"))
 	if err != nil {
 		return Config{}, Secrets{}, fmt.Errorf("BRIDGE_OUTPUT_DIR: %w", err)
+	}
+	host, err := parseHost(getenv("BRIDGE_HOST"))
+	if err != nil {
+		return Config{}, Secrets{}, err
 	}
 	mcpPort, err := parsePort("BRIDGE_PORT", getenv("BRIDGE_PORT"), DefaultMCPPort)
 	if err != nil {
@@ -120,6 +127,7 @@ func Load(getenv func(string) string, root string) (Config, Secrets, error) {
 	}
 	cfg := Config{
 		Root:               rootAbs,
+		Host:               host,
 		DataDir:            dataDir,
 		Workspace:          workspace,
 		MCPPort:            mcpPort,
@@ -151,11 +159,11 @@ func (c Config) ScreenshotsDir() string {
 }
 
 func (c Config) MCPAddr() string {
-	return FilesHost + ":" + strconv.Itoa(c.MCPPort)
+	return net.JoinHostPort(c.Host, strconv.Itoa(c.MCPPort))
 }
 
 func (c Config) FilesAddr() string {
-	return FilesHost + ":" + strconv.Itoa(c.FilesPort)
+	return net.JoinHostPort(c.Host, strconv.Itoa(c.FilesPort))
 }
 
 func (c Config) EnsureDirs() error {
@@ -213,6 +221,17 @@ func resolvePath(root, value, fallback string) (string, error) {
 		return "", err
 	}
 	return filepath.Clean(abs), nil
+}
+
+func parseHost(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return DefaultHost, nil
+	}
+	if net.ParseIP(value) == nil {
+		return "", fmt.Errorf("BRIDGE_HOST must be an IP address such as 127.0.0.1 or 0.0.0.0")
+	}
+	return value, nil
 }
 
 func parsePort(name, value string, fallback int) (int, error) {
