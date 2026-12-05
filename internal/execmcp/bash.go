@@ -54,11 +54,11 @@ func registerBash(server *mcp.Server, service *execsvc.Service) {
 }
 
 func bashCallResult(service *execsvc.Service, result *execsvc.Result, timeoutMS int64) (*mcp.CallToolResult, error) {
-	text := ""
+	body := ""
 	truncated := result.Truncated
 	binary := result.Binary
 	if binary {
-		text = binaryOutputNotice(result.OutputID)
+		body = binaryOutputNotice(result.OutputID)
 	} else {
 		tail, err := service.Tail(result.OutputID)
 		if err != nil {
@@ -66,20 +66,26 @@ func bashCallResult(service *execsvc.Service, result *execsvc.Result, timeoutMS 
 		}
 		truncated = tail.Truncated
 		binary = tail.Binary
-		text = tail.Text
+		body = tail.Text
 		if binary {
-			text = binaryOutputNotice(result.OutputID)
-		} else {
-			if text == "" {
-				text = "(no output)"
-			}
-			if truncated {
-				text = truncationNotice(result.OutputID) + text
-			}
+			body = binaryOutputNotice(result.OutputID)
+		} else if body == "" {
+			body = "(no output)"
 		}
 	}
+	prefix := ""
+	if truncated && !binary {
+		prefix = truncationNotice(result.OutputID)
+	}
+	suffix := ""
 	if meta := shellMetadata(result, timeoutMS); meta != "" {
-		text += "\n\n<shell_metadata>\n" + meta + "\n</shell_metadata>"
+		suffix = "\n\n<shell_metadata>\n" + meta + "\n</shell_metadata>"
+	}
+	text, fittedBody, fitted := fitBashOutput(prefix, body, suffix)
+	if fitted && prefix == "" {
+		truncated = true
+		prefix = truncationNotice(result.OutputID)
+		text, _, _ = fitBashOutput(prefix, fittedBody, suffix)
 	}
 	result.Output = text
 	result.ReturnedBytes = len(text)
@@ -92,6 +98,40 @@ func bashCallResult(service *execsvc.Service, result *execsvc.Result, timeoutMS 
 		Content:           []mcp.Content{&mcp.TextContent{Text: text}},
 		StructuredContent: result,
 	}, nil
+}
+
+func fitBashOutput(prefix, body, suffix string) (string, string, bool) {
+	fitted := false
+	for {
+		text := prefix + body + suffix
+		if fitsBashOutput(text) {
+			return text, body, fitted
+		}
+		if body == "" {
+			return text, body, fitted
+		}
+		if index := strings.IndexByte(body, '\n'); index >= 0 {
+			body = body[index+1:]
+			fitted = true
+			continue
+		}
+		excess := len(text) - execsvc.DefaultInlineBytes
+		if excess <= 0 {
+			body = ""
+			fitted = true
+			continue
+		}
+		start := excess
+		for start < len(body) && (body[start]&0xc0) == 0x80 {
+			start++
+		}
+		body = body[start:]
+		fitted = true
+	}
+}
+
+func fitsBashOutput(text string) bool {
+	return len(text) <= execsvc.DefaultInlineBytes && strings.Count(text, "\n")+1 <= execsvc.DefaultInlineLines
 }
 
 func truncationNotice(outputID string) string {

@@ -95,6 +95,9 @@ func TestBashTruncatesToTail(t *testing.T) {
 	if strings.Contains(text, "START") {
 		t.Fatalf("text contains head instead of tail: %q", text[:minInt(len(text), 400)])
 	}
+	if lines := strings.Count(text, "\n") + 1; lines > 2000 {
+		t.Fatalf("visible output has %d lines, OpenCode will truncate again", lines)
+	}
 	structured := structuredBash(t, result)
 	outputID, _ := structured["outputId"].(string)
 	if outputID == "" {
@@ -131,7 +134,7 @@ func TestBashTruncatesBytes(t *testing.T) {
 	if !strings.HasPrefix(text, "...output truncated...") {
 		t.Fatalf("missing truncation prefix: %q", text[:minInt(len(text), 200)])
 	}
-	if len(text) >= 52000 {
+	if len(text) > 51200 {
 		t.Fatalf("byte truncation returned too much text: %d", len(text))
 	}
 	structured := structuredBash(t, result)
